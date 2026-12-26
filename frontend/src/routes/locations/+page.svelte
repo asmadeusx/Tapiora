@@ -79,6 +79,17 @@
 		return flat.filter((item) => !excluded.has(item.node.id));
 	});
 
+	const editingNode = $derived(
+		editingId ? (flat.find((item) => item.node.id === editingId)?.node ?? null) : null
+	);
+
+	/** @param {KeyboardEvent} event */
+	function handleKeydown(event) {
+		if (formOpen && event.key === 'Escape') {
+			closeForm();
+		}
+	}
+
 	$effect(() => {
 		if (!auth.loaded) return;
 		if (!auth.user) {
@@ -264,64 +275,6 @@
 			</div>
 		{/if}
 
-		{#if formOpen && isAdmin}
-			<div class="employee-form">
-				<h2>{moveOnly ? t('locations_move_title') : editingId ? t('locations_edit_title') : t('locations_create_title')}</h2>
-				{#if moveOnly}
-					<p class="muted">{form.name} — {t('locations_move_hint')}</p>
-				{/if}
-				<form onsubmit={saveLocation}>
-					{#if !moveOnly}
-						<div class="form-grid">
-							<label>
-								{t('locations_type')}
-								<select bind:value={form.type}>
-									{#each Object.keys(TYPE_KEYS) as type}
-										<option value={type}>{typeLabel(type)}</option>
-									{/each}
-								</select>
-							</label>
-							<label>
-								{t('locations_name')}
-								<input type="text" bind:value={form.name} required />
-							</label>
-							<label>
-								{t('locations_code')}
-								<input type="text" bind:value={form.code} />
-							</label>
-							<label>
-								{t('locations_notes')}
-								<input type="text" bind:value={form.notes} />
-							</label>
-						</div>
-					{/if}
-					<label>
-						{t('locations_parent')}
-						<select bind:value={form.parent_id}>
-							<option value="">{t('locations_root')}</option>
-							{#each parentOptions as item (item.node.id)}
-								<option value={item.node.id}>
-									{'— '.repeat(item.depth)}{item.node.name}
-								</option>
-							{/each}
-						</select>
-					</label>
-					{#if editingId && !moveOnly}
-						<label class="checkbox-row">
-							<input type="checkbox" bind:checked={form.is_active} />
-							{t('locations_active')}
-						</label>
-					{/if}
-					<div class="actions">
-						<button type="submit" disabled={saving}>{t('locations_save')}</button>
-						<button class="button-ghost" type="button" onclick={closeForm}>
-							{t('locations_cancel')}
-						</button>
-					</div>
-				</form>
-			</div>
-		{/if}
-
 		{#if loading && tree.length === 0}
 			<p class="muted">{t('common_loading')}</p>
 		{:else if flat.length === 0}
@@ -381,4 +334,99 @@
 			</div>
 		{/if}
 	</div>
+
+	{#if formOpen && isAdmin}
+		<div class="modal-backdrop" role="presentation" onclick={closeForm}>
+			<div
+				class="modal-card glass"
+				role="dialog"
+				aria-modal="true"
+				aria-label={moveOnly ? t('locations_move_title') : editingId ? t('locations_edit_title') : t('locations_create_title')}
+				onclick={(event) => event.stopPropagation()}
+			>
+				<button class="modal-close" type="button" aria-label={t('common_cancel')} onclick={closeForm}>
+					×
+				</button>
+				<h2>{moveOnly ? t('locations_move_title') : editingId ? t('locations_edit_title') : t('locations_create_title')}</h2>
+
+				{#if editingNode}
+					<div class="selected-card">
+						<div class="selected-card-head">
+							<span class="type-badge type-{editingNode.type}">{typeLabel(editingNode.type)}</span>
+							<strong>{editingNode.name}</strong>
+							{#if !editingNode.is_active}
+								<span class="muted">· {t('locations_inactive')}</span>
+							{/if}
+						</div>
+						{#if editingNode.code}
+							<div class="muted">{t('locations_code')}: {editingNode.code}</div>
+						{/if}
+						{#if editingNode.notes}
+							<div class="muted">{t('locations_notes')}: {editingNode.notes}</div>
+						{/if}
+					</div>
+				{/if}
+
+				{#if moveOnly}
+					<p class="muted">{t('locations_move_hint')}</p>
+				{/if}
+
+				{#if error}
+					<div class="alert alert-error">{error}</div>
+				{/if}
+
+				<form onsubmit={saveLocation}>
+					{#if !moveOnly}
+						<div class="form-grid">
+							<label>
+								{t('locations_type')}
+								<select bind:value={form.type}>
+									{#each Object.keys(TYPE_KEYS) as type}
+										<option value={type}>{typeLabel(type)}</option>
+									{/each}
+								</select>
+							</label>
+							<label>
+								{t('locations_name')}
+								<input type="text" bind:value={form.name} required />
+							</label>
+							<label>
+								{t('locations_code')}
+								<input type="text" bind:value={form.code} />
+							</label>
+							<label>
+								{t('locations_notes')}
+								<input type="text" bind:value={form.notes} />
+							</label>
+						</div>
+					{/if}
+					<label>
+						{t('locations_parent')}
+						<select bind:value={form.parent_id}>
+							<option value="">{t('locations_root')}</option>
+							{#each parentOptions as item (item.node.id)}
+								<option value={item.node.id}>
+									{'— '.repeat(item.depth)}{item.node.name}
+								</option>
+							{/each}
+						</select>
+					</label>
+					{#if editingId && !moveOnly}
+						<label class="checkbox-row">
+							<input type="checkbox" bind:checked={form.is_active} />
+							{t('locations_active')}
+						</label>
+					{/if}
+					<div class="actions">
+						<button type="submit" disabled={saving}>{t('locations_save')}</button>
+						<button class="button-ghost" type="button" onclick={closeForm}>
+							{t('locations_cancel')}
+						</button>
+					</div>
+				</form>
+			</div>
+		</div>
+	{/if}
 </main>
+
+<svelte:window onkeydown={handleKeydown} />
