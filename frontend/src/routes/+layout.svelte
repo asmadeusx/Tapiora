@@ -27,7 +27,10 @@
 
 <header class="topbar">
 	<div class="topbar-inner">
-		<a class="brand" href="/">{t('app_name')}</a>
+		<a class="brand" href="/">
+			<img class="brand-icon" src="/icons/tapiora-512.png" alt="" width="28" height="28" />
+			<span>{t('app_name')}</span>
+		</a>
 		{#if auth.user}
 			<a class="nav-link" href="/">{t('nav_home')}</a>
 			<a class="nav-link" href="/profile">{t('nav_profile')}</a>

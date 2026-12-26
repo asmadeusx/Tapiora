@@ -179,16 +179,31 @@ a {
 }
 
 .brand {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.55rem;
 	font-weight: 800;
 	font-size: 1.35rem;
 	letter-spacing: -0.04em;
 	text-decoration: none;
 	margin-right: auto;
+	color: var(--text);
+}
+
+.brand span {
 	background: var(--title-gradient);
 	-webkit-background-clip: text;
 	background-clip: text;
 	color: transparent;
-	text-shadow: 0 0 32px rgba(109, 124, 255, 0.25);
+}
+
+.brand-icon {
+	width: 1.75rem;
+	height: 1.75rem;
+	object-fit: contain;
+	border-radius: 0.5rem;
+	filter: drop-shadow(0 0 10px rgba(109, 124, 255, 0.55));
+	flex: 0 0 auto;
 }
 
 .nav-link {
