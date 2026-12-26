@@ -101,6 +101,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -118,9 +120,32 @@ jobs:
       - name: Pack static bundle
         run: tar -czf tapiora-frontend.tar.gz -C frontend/build .
 
+      - name: Build release body
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          awk -v tag="$tag" '
+            index($0, "## [" tag "]") == 1 { found=1; next }
+            found && index($0, "## [") == 1 { exit }
+            found && /^\[[^]]+\]:/ { exit }
+            found { print }
+          ' CHANGELOG.md | sed -e '/./,$!d' > release_body.md
+          if [ ! -s release_body.md ]; then
+            printf '## %s\n\n- Release %s\n' "$tag" "$tag" > release_body.md
+          fi
+          prev=$(git tag --sort=-v:refname | grep -vx "$tag" | head -1 || true)
+          if [ -n "$prev" ]; then
+            printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' "${GITHUB_REPOSITORY}" "$prev" "$tag" >> release_body.md
+          else
+            printf '\n**Full Changelog**: https://github.com/%s/releases/tag/%s\n' "${GITHUB_REPOSITORY}" "$tag" >> release_body.md
+          fi
+          cat release_body.md
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: tapiora-frontend.tar.gz
+          body_path: release_body.md
           prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
-          generate_release_notes: true
+          generate_release_notes: false
