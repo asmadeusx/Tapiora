@@ -1,3 +1,7 @@
+{
+	default_sni {$SITE_ADDR:tapiora.office}
+}
+
 {$SITE_ADDR:tapiora.office} {
 	tls internal
 
