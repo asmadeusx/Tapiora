@@ -85,3 +85,7 @@ curl -fsSL https://raw.githubusercontent.com/asmadeusx/tapiora/main/deploy/insta
 ## Лицензия
 
 MIT — см. [LICENSE](LICENSE).
+
+## Атрибуция иконок
+
+- Иконка «технологии мозга» — автор **Evergrowth**, часть набора *With icons Chrome Иконки*, лицензия **MIT License**. Источник: <https://icon-icons.com/ru/icon/brain-technology/563914>. Файлы: `frontend/static/favicon.svg`, `frontend/static/icons/tapiora-512.png`.
