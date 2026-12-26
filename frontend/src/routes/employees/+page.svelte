@@ -36,6 +36,16 @@
 	});
 
 	const isAdmin = $derived(auth.user?.role === 'admin');
+	const editingEmployee = $derived(
+		editingId ? (employees.find((employee) => employee.id === editingId) ?? null) : null
+	);
+
+	/** @param {KeyboardEvent} event */
+	function handleKeydown(event) {
+		if (formOpen && event.key === 'Escape') {
+			closeForm();
+		}
+	}
 
 	$effect(() => {
 		if (!auth.loaded) return;
@@ -268,57 +278,6 @@
 			</div>
 		</form>
 
-		{#if formOpen && isAdmin}
-			<div class="employee-form">
-				<h2>{editingId ? t('employees_edit_title') : t('employees_create_title')}</h2>
-				<form onsubmit={saveEmployee}>
-					<div class="form-grid">
-						<label>
-							{t('common_full_name')}
-							<input type="text" bind:value={form.full_name} required />
-						</label>
-						<label>
-							{t('employees_position')}
-							<input type="text" bind:value={form.position} />
-						</label>
-						<label>
-							{t('employees_department')}
-							<select bind:value={form.department_id}>
-								<option value="">{t('employees_none')}</option>
-								{#each departments as department (department.id)}
-									<option value={department.id}>{department.name}</option>
-								{/each}
-							</select>
-						</label>
-						<label>
-							{t('employees_tab_number')}
-							<input type="text" bind:value={form.tab_number} />
-						</label>
-						<label>
-							{t('common_email')}
-							<input type="email" bind:value={form.email} />
-						</label>
-						<label>
-							{t('employees_phone')}
-							<input type="tel" bind:value={form.phone} />
-						</label>
-					</div>
-					{#if editingId}
-						<label class="checkbox-row">
-							<input type="checkbox" bind:checked={form.is_active} />
-							{t('employees_active')}
-						</label>
-					{/if}
-					<div class="actions">
-						<button type="submit" disabled={saving}>{t('employees_save')}</button>
-						<button class="button-ghost" type="button" onclick={closeForm}>
-							{t('employees_cancel')}
-						</button>
-					</div>
-				</form>
-			</div>
-		{/if}
-
 		{#if loading && employees.length === 0}
 			<p class="muted">{t('common_loading')}</p>
 		{:else if employees.length === 0}
@@ -390,4 +349,93 @@
 			</div>
 		{/if}
 	</div>
+
+	{#if formOpen && isAdmin}
+		<div class="modal-backdrop" role="presentation">
+			<div
+				class="modal-card glass"
+				role="dialog"
+				aria-modal="true"
+				tabindex="-1"
+				aria-label={editingId ? t('employees_edit_title') : t('employees_create_title')}
+			>
+				<button class="modal-close" type="button" aria-label={t('common_cancel')} onclick={closeForm}>
+					×
+				</button>
+				<h2>{editingId ? t('employees_edit_title') : t('employees_create_title')}</h2>
+
+				{#if editingEmployee}
+					<div class="selected-card">
+						<div class="selected-card-head">
+							<strong>{editingEmployee.full_name}</strong>
+							<span class="muted">· {editingEmployee.is_active ? t('employees_active') : t('locations_inactive')}</span>
+						</div>
+						<div class="muted">{t('employees_position')}: {editingEmployee.position || '—'}</div>
+						<div class="muted">{t('employees_department')}: {editingEmployee.department_name || '—'}</div>
+						{#if editingEmployee.tab_number}
+							<div class="muted">{t('employees_tab_number')}: {editingEmployee.tab_number}</div>
+						{/if}
+						{#if editingEmployee.email}
+							<div class="muted">{t('common_email')}: {editingEmployee.email}</div>
+						{/if}
+						{#if editingEmployee.phone}
+							<div class="muted">{t('employees_phone')}: {editingEmployee.phone}</div>
+						{/if}
+					</div>
+				{/if}
+
+				{#if error}
+					<div class="alert alert-error">{error}</div>
+				{/if}
+
+				<form onsubmit={saveEmployee}>
+					<div class="form-grid">
+						<label>
+							{t('common_full_name')}
+							<input type="text" bind:value={form.full_name} required />
+						</label>
+						<label>
+							{t('employees_position')}
+							<input type="text" bind:value={form.position} />
+						</label>
+						<label>
+							{t('employees_department')}
+							<select bind:value={form.department_id}>
+								<option value="">{t('employees_none')}</option>
+								{#each departments as department (department.id)}
+									<option value={department.id}>{department.name}</option>
+								{/each}
+							</select>
+						</label>
+						<label>
+							{t('employees_tab_number')}
+							<input type="text" bind:value={form.tab_number} />
+						</label>
+						<label>
+							{t('common_email')}
+							<input type="email" bind:value={form.email} />
+						</label>
+						<label>
+							{t('employees_phone')}
+							<input type="tel" bind:value={form.phone} />
+						</label>
+					</div>
+					{#if editingId}
+						<label class="checkbox-row">
+							<input type="checkbox" bind:checked={form.is_active} />
+							{t('employees_active')}
+						</label>
+					{/if}
+					<div class="actions">
+						<button type="submit" disabled={saving}>{t('employees_save')}</button>
+						<button class="button-ghost" type="button" onclick={closeForm}>
+							{t('employees_cancel')}
+						</button>
+					</div>
+				</form>
+			</div>
+		</div>
+	{/if}
 </main>
+
+<svelte:window onkeydown={handleKeydown} />
