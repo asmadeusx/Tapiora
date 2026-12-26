@@ -5,6 +5,17 @@
 
 ## [Unreleased]
 
+## [v0.5.0] - 2026-12-27
+
+### Added
+
+- API активов: CRUD (без hard delete), карточка, `short_code` (`A-000001`) и поиск по коду `/api/v1/assets/by-code/{code}`.
+- Автогенерация инвентарных номеров (`<код ООО><номер>` / `<номер>`, длина ≥ 6, глобальный sequence) и ручной ввод с проверкой уникальности.
+- Фильтры активов: тип, статус, локация рекурсивно по дереву, сотрудник, отдел, истекающая гарантия (30/60/90), поиск; сортировка и пагинация 25/50/100.
+- Привязка ответственного: сотрудник или отдел (взаимоисключающе), даты, стоимость, валюта, заметки, `attrs`.
+- Страницы «Активы», карточка актива `/assets/{id}` и публичный роут `/a/{short_code}` с редиректом на логин и возвратом.
+- Выбор локации через дерево, RU/EN, glass glow UI, readonly-режим.
+
 ## [v0.4.0] - 2026-12-27
 
 ### Added
@@ -56,6 +67,7 @@
 - GitHub Actions: CI, release (multi-arch backend image + frontend bundle), GitHub Pages.
 - `scripts/bump-version.ps1`, лендинг-заглушка, README, SECURITY, CHANGELOG.
 
+[v0.5.0]: https://github.com/asmadeusx/tapiora/compare/v0.4.0...v0.5.0
 [v0.4.0]: https://github.com/asmadeusx/tapiora/compare/v0.3.0...v0.4.0
 [v0.3.0]: https://github.com/asmadeusx/tapiora/compare/v0.2.0...v0.3.0
 [v0.2.0]: https://github.com/asmadeusx/tapiora/compare/v0.1.0...v0.2.0

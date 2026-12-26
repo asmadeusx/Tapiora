@@ -35,6 +35,7 @@
 			<a class="nav-link" href="/">{t('nav_home')}</a>
 			<a class="nav-link" href="/employees">{t('nav_employees')}</a>
 			<a class="nav-link" href="/locations">{t('nav_locations')}</a>
+			<a class="nav-link" href="/assets">{t('nav_assets')}</a>
 			<a class="nav-link" href="/profile">{t('nav_profile')}</a>
 			{#if auth.user.role === 'admin'}
 				<a class="nav-link" href="/admin/users">{t('nav_users')}</a>
