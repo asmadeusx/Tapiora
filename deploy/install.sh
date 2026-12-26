@@ -235,6 +235,7 @@ step3_secrets() {
             printf 'POSTGRES_PASSWORD=%s\n' "$password"
             printf 'PUBLIC_BASE_URL=%s\n' "$BASE_URL"
             printf 'SITE_ADDR=%s\n' "$site_addr"
+            printf 'DEFAULT_SNI=%s\n' "$host_part"
             printf 'BACKUP_CRON="0 3 * * *"\n'
             printf 'BACKUP_KEEP=14\n'
             printf 'BACKUP_REMOTE=\n'

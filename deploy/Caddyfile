@@ -1,5 +1,5 @@
 {
-	default_sni {$SITE_ADDR:tapiora.office}
+	default_sni {$DEFAULT_SNI:tapiora.office}
 }
 
 {$SITE_ADDR:tapiora.office} {
