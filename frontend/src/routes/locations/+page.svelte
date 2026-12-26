@@ -336,13 +336,13 @@
 	</div>
 
 	{#if formOpen && isAdmin}
-		<div class="modal-backdrop" role="presentation" onclick={closeForm}>
+		<div class="modal-backdrop" role="presentation">
 			<div
 				class="modal-card glass"
 				role="dialog"
 				aria-modal="true"
+				tabindex="-1"
 				aria-label={moveOnly ? t('locations_move_title') : editingId ? t('locations_edit_title') : t('locations_create_title')}
-				onclick={(event) => event.stopPropagation()}
 			>
 				<button class="modal-close" type="button" aria-label={t('common_cancel')} onclick={closeForm}>
 					×
