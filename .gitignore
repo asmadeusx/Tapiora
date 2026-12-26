@@ -1,0 +1,65 @@
+# === Служебные файлы агента ===
+tasks.md
+
+# === Секреты и окружение ===
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# === Rust / Cargo ===
+/backend/target/
+target/
+**/*.rs.bk
+Cargo.lock
+*.pdb
+
+# === Node / SvelteKit ===
+node_modules/
+/frontend/build/
+/frontend/.svelte-kit/
+/frontend/dist/
+/frontend/.vite/
+vite.config.*.timestamp-*
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# === Миграции / sqlx ===
+# sqlx offline cache при необходимости подключения: .sqlx/
+
+# === Данные деплоя и бэкапы ===
+/data/
+/opt/tapiora/
+*.dump
+*.sql.gz
+backups/
+
+# === Логи и временные файлы ===
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.bak
+
+# === IDE / редакторы ===
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+*~
+
+# === ОС ===
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# === Прочее ===
+coverage/
+.playwright/
+playwright-report/
+test-results/
