@@ -166,8 +166,8 @@ step0_preflight() {
         warn "ss not found — skipping port check"
     fi
 
-    curl -fsSI --max-time 10 https://ghcr.io >/dev/null 2>&1 || die "No internet access to ghcr.io"
-    curl -fsSI --max-time 10 https://github.com >/dev/null 2>&1 || die "No internet access to github.com"
+    curl -sS --max-time 10 -o /dev/null https://ghcr.io || die "No internet access to ghcr.io"
+    curl -sS --max-time 10 -o /dev/null https://github.com || die "No internet access to github.com"
 
     step_finish 0 "preflight"
 }
