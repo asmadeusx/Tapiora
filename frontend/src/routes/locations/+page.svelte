@@ -345,7 +345,9 @@
 				aria-label={moveOnly ? t('locations_move_title') : editingId ? t('locations_edit_title') : t('locations_create_title')}
 			>
 				<button class="modal-close" type="button" aria-label={t('common_cancel')} onclick={closeForm}>
-					×
+					<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+						<path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+					</svg>
 				</button>
 				<h2>{moveOnly ? t('locations_move_title') : editingId ? t('locations_edit_title') : t('locations_create_title')}</h2>
 

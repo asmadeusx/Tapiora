@@ -674,8 +674,14 @@ hr {
 	color: var(--text);
 	border: 1px solid var(--border-strong);
 	box-shadow: none;
-	font-size: 1.25rem;
-	line-height: 1;
+	display: grid;
+	place-items: center;
+	line-height: 0;
+}
+
+.modal-close svg {
+	display: block;
+	transform: translateY(0.5px);
 }
 
 .modal-close:hover:not(:disabled) {
