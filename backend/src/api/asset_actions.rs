@@ -43,12 +43,13 @@ async fn load_asset_state(state: &AppState, id: Uuid) -> Result<AssetState, ApiE
 }
 
 async fn ensure_location_active(state: &AppState, id: Uuid) -> Result<(), ApiError> {
-    let exists: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM locations WHERE id = $1 AND is_active = true)")
-            .bind(id)
-            .fetch_one(&state.pool)
-            .await
-            .map_err(ApiError::internal)?;
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM locations WHERE id = $1 AND is_active = true)",
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(ApiError::internal)?;
     if !exists {
         return Err(ApiError::validation("Location not found or inactive"));
     }

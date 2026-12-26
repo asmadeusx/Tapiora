@@ -87,10 +87,7 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/assets/{id}",
             get(assets::get_asset).patch(assets::update_asset),
         )
-        .route(
-            "/api/v1/assets/{id}/history",
-            get(asset_actions::history),
-        )
+        .route("/api/v1/assets/{id}/history", get(asset_actions::history))
         .route(
             "/api/v1/assets/{id}/actions/assign",
             post(asset_actions::assign),
