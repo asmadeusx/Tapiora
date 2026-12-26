@@ -140,9 +140,9 @@
 					{#each users as user (user.id)}
 						<tr>
 							<td>{user.email}</td>
-							<td>{user.full_name || 'вЂ”'}</td>
+							<td>{user.full_name || '—'}</td>
 							<td>{user.role === 'admin' ? t('role_admin') : t('role_readonly')}</td>
-							<td>{user.is_active ? 'вњ“' : 'вЂ”'}</td>
+							<td>{user.is_active ? '✓' : '—'}</td>
 							<td>
 								<div class="actions">
 									<button class="button-ghost" type="button" onclick={() => resetTemp(user)}>

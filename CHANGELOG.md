@@ -5,6 +5,20 @@
 
 ## [Unreleased]
 
+## [v0.3.0] - 2026-12-27
+
+### Added
+
+- Сотрудники: API `/api/v1/employees` — список, карточка, создание, изменение и мягкая деактивация (без hard delete).
+- Привязка сотрудника к отделу (`locations.type=department`) с валидацией.
+- Список сотрудников с поиском, пагинацией 25/50/100 и сортировкой asc/desc по колонкам.
+- Минимальный эндпоинт `/api/v1/locations?type=department` для выбора отдела.
+- Страница «Сотрудники» в SvelteKit в едином glass glow стиле (RU/EN).
+
+### Fixed
+
+- Исправлена кодировка русских строк в интерфейсе (язык профиля, тире и галочки).
+
 ## [v0.2.0] - 2026-12-27
 
 ### Added
@@ -31,5 +45,6 @@
 - GitHub Actions: CI, release (multi-arch backend image + frontend bundle), GitHub Pages.
 - `scripts/bump-version.ps1`, лендинг-заглушка, README, SECURITY, CHANGELOG.
 
+[v0.3.0]: https://github.com/asmadeusx/tapiora/compare/v0.2.0...v0.3.0
 [v0.2.0]: https://github.com/asmadeusx/tapiora/compare/v0.1.0...v0.2.0
 [v0.1.0]: https://github.com/asmadeusx/tapiora/releases/tag/v0.1.0

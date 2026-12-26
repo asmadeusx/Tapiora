@@ -517,6 +517,74 @@ hr {
 	margin: 1.2rem 0;
 }
 
+.toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	align-items: flex-end;
+	margin-bottom: 1rem;
+}
+
+.toolbar label {
+	margin-bottom: 0;
+}
+
+.toolbar-search {
+	flex: 1 1 18rem;
+}
+
+.toolbar-perpage {
+	flex: 0 1 10rem;
+}
+
+.toolbar-actions {
+	margin-top: 0;
+	align-items: flex-end;
+}
+
+.form-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	gap: 0 0.9rem;
+}
+
+.employee-form {
+	margin: 1rem 0 1.2rem;
+	padding: 1.1rem;
+	border-radius: 1.15rem;
+	border: 1px solid var(--border);
+	background: var(--glass);
+}
+
+.th-btn {
+	min-height: 0;
+	padding: 0.15rem 0.25rem;
+	border: 0;
+	background: transparent;
+	color: var(--muted);
+	font: inherit;
+	font-size: 0.78rem;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	box-shadow: none;
+	transform: none !important;
+}
+
+.th-btn:hover:not(:disabled) {
+	color: var(--text);
+	background: transparent;
+	box-shadow: none;
+}
+
+.pager {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	margin-top: 1rem;
+}
+
 @media (max-width: 640px) {
 	main {
 		padding: 1.25rem 0.8rem 2.5rem;

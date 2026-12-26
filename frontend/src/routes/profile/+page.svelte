@@ -120,7 +120,7 @@
 				<label>
 					{t('profile_language')}
 					<select bind:value={language}>
-						<option value="ru">Р СѓСЃСЃРєРёР№</option>
+						<option value="ru">Русский</option>
 						<option value="en">English</option>
 					</select>
 				</label>

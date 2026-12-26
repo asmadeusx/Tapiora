@@ -268,7 +268,7 @@
 				</form>
 			{:else if step === 7}
 				<h2>{t('setup_step7_title')}</h2>
-				<p>{t('setup_summary_admin')}: <strong>{adminEmail}</strong> ({adminName || 'вЂ”'})</p>
+				<p>{t('setup_summary_admin')}: <strong>{adminEmail}</strong> ({adminName || '—'})</p>
 				<p>{t('setup_summary_org')}: <strong>{orgName}</strong></p>
 				<p>{t('setup_summary_inventory')}: <code>{inventoryPreview}</code></p>
 				<p>{t('setup_summary_email')}: {emailEnabled ? t('setup_enabled') : t('setup_disabled')}</p>

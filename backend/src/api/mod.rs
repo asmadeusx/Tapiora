@@ -7,8 +7,10 @@ use tower_http::trace::TraceLayer;
 use crate::infra::config::Config;
 
 mod auth;
+mod employees;
 mod error;
 mod health;
+mod locations;
 mod setup;
 mod users;
 
@@ -61,6 +63,17 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/users/{id}/reset-password",
             post(users::reset_temp_password),
         )
+        .route(
+            "/api/v1/employees",
+            get(employees::list_employees).post(employees::create_employee),
+        )
+        .route(
+            "/api/v1/employees/{id}",
+            get(employees::get_employee)
+                .patch(employees::update_employee)
+                .delete(employees::deactivate_employee),
+        )
+        .route("/api/v1/locations", get(locations::list_locations))
         .fallback(not_found)
         .layer(TraceLayer::new_for_http())
         .with_state(state)
