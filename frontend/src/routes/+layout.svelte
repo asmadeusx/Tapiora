@@ -19,6 +19,12 @@
 	}
 </script>
 
+<div class="bg-orbs" aria-hidden="true">
+	<div class="orb orb-a"></div>
+	<div class="orb orb-b"></div>
+	<div class="orb orb-c"></div>
+</div>
+
 <header class="topbar">
 	<div class="topbar-inner">
 		<a class="brand" href="/">{t('app_name')}</a>
