@@ -39,17 +39,17 @@ function Update-WithRegex([string]$RelativePath, [string]$Pattern, [string]$Repl
 }
 
 # backend/Cargo.toml: first `version = "..."` (package section)
-Update-WithRegex 'backend/Cargo.toml' '(?m)^(version\s*=\s*")[^"]+(")' "`$1$versionNormalized`$2" 'Cargo.toml version'
+Update-WithRegex 'backend/Cargo.toml' '(?m)^(version\s*=\s*")[^"]+(")' ('${1}' + $versionNormalized + '${2}') 'Cargo.toml version'
 
 # frontend/package.json
-Update-WithRegex 'frontend/package.json' '("version"\s*:\s*")[^"]+(")' "`$1$versionNormalized`$2" 'package.json version'
+Update-WithRegex 'frontend/package.json' '("version"\s*:\s*")[^"]+(")' ('${1}' + $versionNormalized + '${2}') 'package.json version'
 
 # .env.example and deploy/.env.example
 Update-WithRegex '.env.example' '(?m)^VERSION=.*$' "VERSION=$tag" '.env.example VERSION'
 Update-WithRegex 'deploy/.env.example' '(?m)^VERSION=.*$' "VERSION=$tag" 'deploy/.env.example VERSION'
 
 # deploy/docker-compose.yml image tag default
-Update-WithRegex 'deploy/docker-compose.yml' '(ghcr\.io/asmadeusx/tapiora-backend:)\$\{VERSION:-[^}]+\}' "`$1`${VERSION:-$tag}" 'docker-compose image default'
+Update-WithRegex 'deploy/docker-compose.yml' '(ghcr\.io/asmadeusx/tapiora-backend:)\$\{VERSION:-[^}]+\}' ('${1}' + '${VERSION:-' + $tag + '}') 'docker-compose image default'
 
 # docs/index.html (lines containing data-version)
 $docsIndex = Join-Path $root 'docs/index.html'

@@ -4,6 +4,7 @@ use anyhow::{Context, Result};
 pub struct Config {
     pub database_url: String,
     pub bind_addr: String,
+    pub public_base_url: String,
 }
 
 impl Config {
@@ -13,9 +14,19 @@ impl Config {
 
         let bind_addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".to_string());
 
+        let public_base_url = std::env::var("PUBLIC_BASE_URL")
+            .unwrap_or_else(|_| "http://localhost:8080".to_string())
+            .trim_end_matches('/')
+            .to_string();
+
         Ok(Self {
             database_url,
             bind_addr,
+            public_base_url,
         })
+    }
+
+    pub fn cookie_secure(&self) -> bool {
+        self.public_base_url.starts_with("https://")
     }
 }

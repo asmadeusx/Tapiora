@@ -1,16 +1,34 @@
-use axum::{Router, routing::get};
+use std::sync::Arc;
+
+use axum::{Router, routing::get, routing::patch, routing::post};
 use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 
+use crate::infra::config::Config;
+
+mod auth;
 mod error;
 mod health;
 mod setup;
+mod users;
 
 pub use error::ApiError;
 
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
+    pub config: Config,
+    pub rate_limiter: Arc<auth::LoginRateLimiter>,
+}
+
+impl AppState {
+    pub fn new(pool: PgPool, config: Config) -> Self {
+        Self {
+            pool,
+            config,
+            rate_limiter: Arc::new(auth::LoginRateLimiter::new()),
+        }
+    }
 }
 
 pub fn router(state: AppState) -> Router {
@@ -18,6 +36,31 @@ pub fn router(state: AppState) -> Router {
         .route("/healthz", get(health::healthz))
         .route("/readyz", get(health::readyz))
         .route("/api/setup/status", get(setup::status))
+        .route("/api/setup/init", post(setup::init))
+        .route("/api/v1/auth/login", post(auth::login))
+        .route("/api/v1/auth/logout", post(auth::logout))
+        .route(
+            "/api/v1/auth/me",
+            get(auth::me).put(auth::update_me).patch(auth::update_me),
+        )
+        .route(
+            "/api/v1/auth/password",
+            post(auth::change_password).put(auth::change_password),
+        )
+        .route(
+            "/api/v1/auth/password/reset-request",
+            post(auth::reset_request),
+        )
+        .route("/api/v1/auth/password/reset", post(auth::reset_password))
+        .route(
+            "/api/v1/users",
+            get(users::list_users).post(users::create_user),
+        )
+        .route("/api/v1/users/{id}", patch(users::update_user))
+        .route(
+            "/api/v1/users/{id}/reset-password",
+            post(users::reset_temp_password),
+        )
         .fallback(not_found)
         .layer(TraceLayer::new_for_http())
         .with_state(state)

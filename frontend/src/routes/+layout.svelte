@@ -1,7 +1,38 @@
 <script>
 	import '../app.css';
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { auth, initTheme, loadMe, logout } from '$lib/auth.svelte.js';
+	import { initLanguage, t } from '$lib/i18n.svelte.js';
 
 	let { children } = $props();
+
+	onMount(async () => {
+		initTheme();
+		initLanguage();
+		await loadMe();
+	});
+
+	async function handleLogout() {
+		await logout();
+		await goto('/login');
+	}
 </script>
+
+<header class="topbar">
+	<div class="topbar-inner">
+		<a class="brand" href="/">{t('app_name')}</a>
+		{#if auth.user}
+			<a class="nav-link" href="/">{t('nav_home')}</a>
+			<a class="nav-link" href="/profile">{t('nav_profile')}</a>
+			{#if auth.user.role === 'admin'}
+				<a class="nav-link" href="/admin/users">{t('nav_users')}</a>
+			{/if}
+			<button class="button-ghost" type="button" onclick={handleLogout}>{t('nav_logout')}</button>
+		{:else}
+			<a class="nav-link" href="/login">{t('nav_login')}</a>
+		{/if}
+	</div>
+</header>
 
 {@render children()}

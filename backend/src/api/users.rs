@@ -1,0 +1,272 @@
+use axum::{
+    Json,
+    extract::{Path, State},
+};
+use rand::distributions::{Alphanumeric, DistString};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::{Row, postgres::PgRow};
+use uuid::Uuid;
+
+use super::{
+    ApiError, AppState,
+    auth::{CurrentUser, is_unique_violation},
+};
+use crate::domain::password::{hash_password, validate_password};
+
+fn user_json(row: &PgRow) -> Result<Value, sqlx::Error> {
+    Ok(json!({
+        "id": row.try_get::<Uuid, _>("id")?,
+        "email": row.try_get::<String, _>("email")?,
+        "full_name": row.try_get::<Option<String>, _>("full_name")?,
+        "role": row.try_get::<String, _>("role")?,
+        "theme": row.try_get::<String, _>("theme")?,
+        "language": row.try_get::<String, _>("language")?,
+        "is_active": row.try_get::<bool, _>("is_active")?,
+        "created_at": row.try_get::<chrono::DateTime<chrono::Utc>, _>("created_at")?,
+    }))
+}
+
+fn validate_email(email: &str) -> Result<String, ApiError> {
+    let email = email.trim().to_lowercase();
+    if email.is_empty() || email.len() > 254 || !email.contains('@') {
+        return Err(ApiError::validation("Invalid email"));
+    }
+    Ok(email)
+}
+
+fn validate_role(role: &str) -> Result<(), ApiError> {
+    if matches!(role, "admin" | "readonly") {
+        Ok(())
+    } else {
+        Err(ApiError::validation("Role must be admin or readonly"))
+    }
+}
+
+async fn hash_async(password: String) -> Result<String, ApiError> {
+    tokio::task::spawn_blocking(move || hash_password(&password))
+        .await
+        .map_err(ApiError::internal)?
+        .map_err(ApiError::internal)
+}
+
+pub async fn list_users(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<Value>, ApiError> {
+    user.require_admin()?;
+
+    let rows = sqlx::query(
+        "SELECT id, email, full_name, role, theme, language, is_active, created_at
+         FROM users ORDER BY created_at ASC",
+    )
+    .fetch_all(&state.pool)
+    .await
+    .map_err(ApiError::internal)?;
+
+    let mut data = Vec::with_capacity(rows.len());
+    for row in &rows {
+        data.push(user_json(row).map_err(ApiError::internal)?);
+    }
+    let total = data.len();
+
+    Ok(Json(json!({
+        "data": data,
+        "meta": { "page": 1, "per_page": 50, "total": total }
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct CreateUserRequest {
+    email: String,
+    password: String,
+    full_name: Option<String>,
+    role: String,
+}
+
+pub async fn create_user(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(req): Json<CreateUserRequest>,
+) -> Result<Json<Value>, ApiError> {
+    user.require_admin()?;
+
+    let email = validate_email(&req.email)?;
+    validate_role(&req.role)?;
+    validate_password(&req.password).map_err(|msg| ApiError::bad_request("WEAK_PASSWORD", msg))?;
+
+    let hash = hash_async(req.password).await?;
+    let id = Uuid::now_v7();
+    let full_name = req
+        .full_name
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+
+    let result = sqlx::query(
+        "INSERT INTO users (id, email, password_hash, full_name, role)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(id)
+    .bind(&email)
+    .bind(&hash)
+    .bind(&full_name)
+    .bind(&req.role)
+    .execute(&state.pool)
+    .await;
+
+    match result {
+        Ok(_) => {}
+        Err(err) if is_unique_violation(&err) => {
+            return Err(ApiError::conflict("EMAIL_TAKEN", "Email is already in use"));
+        }
+        Err(err) => return Err(ApiError::internal(err)),
+    }
+
+    let row = sqlx::query(
+        "SELECT id, email, full_name, role, theme, language, is_active, created_at
+         FROM users WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(ApiError::internal)?;
+
+    Ok(Json(
+        json!({ "data": user_json(&row).map_err(ApiError::internal)? }),
+    ))
+}
+
+#[derive(Deserialize)]
+pub struct UpdateUserRequest {
+    full_name: Option<String>,
+    role: Option<String>,
+    is_active: Option<bool>,
+}
+
+pub async fn update_user(
+    State(state): State<AppState>,
+    actor: CurrentUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<UpdateUserRequest>,
+) -> Result<Json<Value>, ApiError> {
+    actor.require_admin()?;
+
+    let row = sqlx::query(
+        "SELECT id, email, full_name, role, theme, language, is_active, created_at
+         FROM users WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(ApiError::internal)?
+    .ok_or_else(ApiError::not_found)?;
+
+    let current_role: String = row.try_get("role").map_err(ApiError::internal)?;
+    let current_active: bool = row.try_get("is_active").map_err(ApiError::internal)?;
+    let current_full_name: Option<String> = row.try_get("full_name").map_err(ApiError::internal)?;
+
+    let new_role = req.role.unwrap_or(current_role);
+    validate_role(&new_role)?;
+    let new_active = req.is_active.unwrap_or(current_active);
+    let new_full_name = match req.full_name {
+        Some(value) => {
+            let trimmed = value.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        }
+        None => current_full_name,
+    };
+
+    if id == actor.id && (!new_active || new_role != "admin") {
+        return Err(ApiError::bad_request(
+            "CANNOT_MODIFY_SELF",
+            "You cannot deactivate or demote your own account",
+        ));
+    }
+
+    sqlx::query(
+        "UPDATE users
+         SET full_name = $1, role = $2, is_active = $3, updated_at = now()
+         WHERE id = $4",
+    )
+    .bind(&new_full_name)
+    .bind(&new_role)
+    .bind(new_active)
+    .bind(id)
+    .execute(&state.pool)
+    .await
+    .map_err(ApiError::internal)?;
+
+    if !new_active {
+        sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+            .bind(id)
+            .execute(&state.pool)
+            .await
+            .map_err(ApiError::internal)?;
+    }
+
+    let row = sqlx::query(
+        "SELECT id, email, full_name, role, theme, language, is_active, created_at
+         FROM users WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(ApiError::internal)?;
+
+    Ok(Json(
+        json!({ "data": user_json(&row).map_err(ApiError::internal)? }),
+    ))
+}
+
+fn generate_temp_password() -> String {
+    loop {
+        let suffix = Alphanumeric.sample_string(&mut rand::thread_rng(), 10);
+        let candidate = format!("Tmp-{suffix}");
+        if validate_password(&candidate).is_ok() {
+            return candidate;
+        }
+    }
+}
+
+pub async fn reset_temp_password(
+    State(state): State<AppState>,
+    actor: CurrentUser,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Value>, ApiError> {
+    actor.require_admin()?;
+
+    let exists = sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)")
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await
+        .map_err(ApiError::internal)?;
+
+    if !exists {
+        return Err(ApiError::not_found());
+    }
+
+    let temp_password = generate_temp_password();
+    let hash = hash_async(temp_password.clone()).await?;
+
+    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
+    sqlx::query("UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2")
+        .bind(&hash)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?;
+    sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?;
+    tx.commit().await.map_err(ApiError::internal)?;
+
+    Ok(Json(json!({
+        "data": { "temporary_password": temp_password }
+    })))
+}

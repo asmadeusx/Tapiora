@@ -36,11 +36,14 @@ async fn main() -> anyhow::Result<()> {
 
     tracing::info!("database migrations applied");
 
-    let app = api::router(api::AppState { pool });
+    tokio::spawn(infra::mailer::run_worker(pool.clone()));
 
-    let listener = TcpListener::bind(&config.bind_addr)
+    let bind_addr = config.bind_addr.clone();
+    let app = api::router(api::AppState::new(pool, config));
+
+    let listener = TcpListener::bind(&bind_addr)
         .await
-        .with_context(|| format!("failed to bind {}", config.bind_addr))?;
+        .with_context(|| format!("failed to bind {bind_addr}"))?;
 
     tracing::info!(addr = %listener.local_addr()?, "Tapiora backend listening");
 

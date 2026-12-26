@@ -5,6 +5,20 @@
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-27
+
+### Added
+
+- Аутентификация: сессии в БД, cookie `HttpOnly`/`SameSite=Lax`, argon2, роли `admin`/`readonly`.
+- Политика паролей: минимум 4 символа, проверка top-1000 популярных паролей, смена и сброс пароля.
+- Rate limit логина: 5 попыток за 15 минут с блокировкой на 15 минут (in-memory).
+- First-Time Launch Wizard: `/api/setup/status`, `/api/setup/init`, шаги 1–7, демо-данные «Рога и Копыта».
+- Email-очередь `email_outbox` и SMTP-воркер в backend; HTML-письмо сброса пароля.
+- Профиль: email, ФИО, тема (`light`/`dark`/`system`), язык (`ru`/`en`), смена пароля.
+- Управление пользователями для администратора: создание, деактивация, временный пароль.
+- Миграции №2 и №3: сессии, сбросы паролей, email-очередь и доменная схема (локации, сотрудники, активы, назначения, события).
+- SvelteKit UI: вход, мастер настройки, профиль, сброс пароля, пользователи; тёмная тема и RU/EN.
+
 ## [v0.1.0] - 2026-12-26
 
 ### Added
@@ -17,4 +31,5 @@
 - GitHub Actions: CI, release (multi-arch backend image + frontend bundle), GitHub Pages.
 - `scripts/bump-version.ps1`, лендинг-заглушка, README, SECURITY, CHANGELOG.
 
+[v0.2.0]: https://github.com/asmadeusx/tapiora/compare/v0.1.0...v0.2.0
 [v0.1.0]: https://github.com/asmadeusx/tapiora/releases/tag/v0.1.0
