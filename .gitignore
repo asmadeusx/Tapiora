@@ -1,5 +1,6 @@
 # === Служебные файлы агента ===
 tasks.md
+roadmap.md
 
 # === Секреты и окружение ===
 .env
@@ -11,7 +12,6 @@ tasks.md
 /backend/target/
 target/
 **/*.rs.bk
-Cargo.lock
 *.pdb
 
 # === Node / SvelteKit ===

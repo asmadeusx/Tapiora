@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="description" content="Tapiora — IT-система учёта активов с QR-наклейками, иерархией локаций и мобильным интерфейсом." />
+		<title>Tapiora — учёт IT-активов</title>
+		<style>
+			:root {
+				--bg: #0f172a;
+				--surface: #1e293b;
+				--text: #f1f5f9;
+				--muted: #94a3b8;
+				--accent: #60a5fa;
+				--border: #334155;
+				font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+			}
+			* { box-sizing: border-box; }
+			body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.6; }
+			main { max-width: 56rem; margin: 0 auto; padding: 4rem 1.25rem; }
+			header { text-align: center; margin-bottom: 3rem; }
+			.logo { font-size: 2.75rem; font-weight: 800; letter-spacing: -0.03em; margin: 0; }
+			.tagline { color: var(--muted); font-size: 1.15rem; max-width: 40rem; margin: 1rem auto 0; }
+			.badge { display: inline-block; margin-top: 1rem; padding: 0.2rem 0.7rem; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: 0.85rem; }
+			.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+			.card { background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; padding: 1.25rem; }
+			.card h2 { margin: 0 0 0.4rem; font-size: 1.1rem; }
+			.card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+			a { color: var(--accent); }
+			footer { margin-top: 3rem; text-align: center; color: var(--muted); font-size: 0.9rem; }
+			.links { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; margin-top: 1.5rem; }
+		</style>
+	</head>
+	<body>
+		<main>
+			<header>
+				<h1 class="logo">Tapiora</h1>
+				<p class="tagline">IT-система учёта активов с иерархией локаций «от группы компаний до рабочего места», QR-наклейками и мобильным веб-интерфейсом.</p>
+				<span class="badge">Версия: <span data-version="v0.1.0">v0.1.0</span> · pre-release</span>
+			</header>
+
+			<section class="grid">
+				<article class="card">
+					<h2>Иерархия локаций</h2>
+					<p>Группа компаний → юрлицо → офис → кабинет → отдел → рабочее место.</p>
+				</article>
+				<article class="card">
+					<h2>Учёт активов</h2>
+					<p>Ноутбуки, ПК, мониторы, серверы и другое оборудование: статусы, ответственные, история.</p>
+				</article>
+				<article class="card">
+					<h2>QR-наклейки</h2>
+					<p>Генерация QR на бэкенде, печать на термопринтере и листах A4.</p>
+				</article>
+				<article class="card">
+					<h2>Самодостаточный деплой</h2>
+					<p>Docker Compose, Caddy с internal CA, PostgreSQL 16 и резервное копирование.</p>
+				</article>
+			</section>
+
+			<div class="links">
+				<a href="https://github.com/asmadeusx/tapiora">GitHub</a>
+				<a href="architecture.md">Архитектура</a>
+				<a href="deployment.md">Развёртывание</a>
+				<a href="qr-labels.md">QR-наклейки</a>
+			</div>
+
+			<footer>
+				<p>Rust · PostgreSQL 16 · SvelteKit · MIT License</p>
+			</footer>
+		</main>
+	</body>
+</html>

@@ -1,0 +1,86 @@
+# Tapiora
+
+> IT asset management system with QR labels, hierarchical locations, and mobile-first UI. Rust + PostgreSQL + SvelteKit.
+
+[![CI](https://github.com/asmadeusx/tapiora/actions/workflows/ci.yml/badge.svg)](https://github.com/asmadeusx/tapiora/actions/workflows/ci.yml)
+![Version](https://img.shields.io/badge/version-v0.1.0-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+**Версия:** v0.1.0 (pre-release, Срез 0 — каркас)
+
+## Возможности
+
+- Иерархия локаций «группа компаний → юрлицо → офис → кабинет → отдел → рабочее место».
+- Учёт активов (ноутбуки, ПК, мониторы, серверы и т.д.), сотрудники, отделы.
+- QR-наклейки и мобильный веб-интерфейс.
+- Самодостаточный установщик на Debian/Ubuntu через Docker Compose.
+- Резервное копирование PostgreSQL с ротацией и rsync.
+
+## Стек
+
+- **Backend:** Rust (edition 2024), axum, sqlx, PostgreSQL 16
+- **Frontend:** SvelteKit (SPA, adapter-static)
+- **Deploy:** Docker Compose, Caddy (internal CA), backup-контейнер
+- **CI/CD:** GitHub Actions, GHCR, GitHub Pages
+
+## Структура
+
+```text
+backend/      Rust API
+frontend/     SvelteKit SPA
+migrations/   SQL-миграции sqlx
+deploy/       docker-compose.yml, Caddyfile, install/update/uninstall/backup
+scripts/      bump-version.ps1
+docs/         лендинг и документация (GitHub Pages)
+```
+
+## Локальная разработка
+
+### Backend
+
+```bash
+# PostgreSQL 16 должен быть запущен
+export DATABASE_URL=postgres://tapiora:tapiora@localhost:5432/tapiora
+cd backend
+cargo run
+```
+
+Проверка:
+
+```bash
+curl http://localhost:8080/healthz
+curl http://localhost:8080/readyz
+curl http://localhost:8080/api/setup/status
+```
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev      # http://localhost:5173
+npm run check
+npm run build
+```
+
+## Установка
+
+Полный установщик (Срез 10) будет доступен по команде:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/asmadeusx/tapiora/main/deploy/install.sh \
+  | sudo bash -s -- --yes --base-url=https://tapiora.office --version=v0.1.0
+```
+
+Сейчас в `deploy/install.sh` реализованы шаги 0–4 (preflight, Docker, каталоги, секреты, конфиги) с resume через `/opt/tapiora/.install-state.json`.
+
+## Документация
+
+- [Архитектура](docs/architecture.md)
+- [Развёртывание](docs/deployment.md)
+- [QR-наклейки](docs/qr-labels.md)
+- [Прототип](Tapiora_Prototype.md)
+
+## Лицензия
+
+MIT — см. [LICENSE](LICENSE).

@@ -1,0 +1,9 @@
+.git
+.gitignore
+tasks.md
+roadmap.md
+backend/target
+frontend/node_modules
+frontend/.svelte-kit
+frontend/build
+*.tar.gz

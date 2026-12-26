@@ -1,0 +1,23 @@
+{$SITE_ADDR:tapiora.office} {
+	tls internal
+
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy backend:8080
+	}
+
+	handle /healthz {
+		reverse_proxy backend:8080
+	}
+
+	handle /readyz {
+		reverse_proxy backend:8080
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /200.html
+		file_server
+	}
+}
