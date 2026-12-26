@@ -56,7 +56,7 @@ fn asset_json(row: &PgRow) -> Result<Value, sqlx::Error> {
     }))
 }
 
-async fn fetch_asset(state: &AppState, id: Uuid) -> Result<Option<Value>, ApiError> {
+pub(super) async fn fetch_asset(state: &AppState, id: Uuid) -> Result<Option<Value>, ApiError> {
     let sql = format!("{ASSET_SELECT} WHERE a.id = $1");
     let row = sqlx::query(&sql)
         .bind(id)
@@ -557,6 +557,18 @@ pub async fn create_asset(
         Err(err) => return Err(ApiError::internal(err)),
     }
 
+    sqlx::query(
+        "INSERT INTO events (id, entity_type, entity_id, event_type, actor_id, payload)
+         VALUES ($1, 'asset', $2, 'created', $3, $4)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(id)
+    .bind(user.id)
+    .bind(json!({ "short_code": short_code, "inventory_number": inventory_number }))
+    .execute(&mut *tx)
+    .await
+    .map_err(ApiError::internal)?;
+
     tx.commit().await.map_err(ApiError::internal)?;
 
     let asset = fetch_asset(&state, id)
@@ -612,6 +624,12 @@ pub async fn update_asset(
     let current_name: String = row.try_get("name").map_err(ApiError::internal)?;
     let current_type: String = row.try_get("type").map_err(ApiError::internal)?;
     let current_status: String = row.try_get("status").map_err(ApiError::internal)?;
+    if current_status == "written_off" {
+        return Err(ApiError::conflict(
+            "ASSET_WRITTEN_OFF",
+            "Written-off asset is read-only",
+        ));
+    }
     let current_location_id: Uuid = row.try_get("location_id").map_err(ApiError::internal)?;
     let current_inventory: Option<String> = row
         .try_get("inventory_number")
@@ -713,6 +731,7 @@ pub async fn update_asset(
         None => current_notes,
     };
 
+    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let result = sqlx::query(
         "UPDATE assets
          SET name = $1, type = $2, status = $3, location_id = $4,
@@ -740,7 +759,7 @@ pub async fn update_asset(
     .bind(&cost_currency)
     .bind(&notes)
     .bind(id)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await;
 
     match result {
@@ -753,6 +772,19 @@ pub async fn update_asset(
         }
         Err(err) => return Err(ApiError::internal(err)),
     }
+
+    sqlx::query(
+        "INSERT INTO events (id, entity_type, entity_id, event_type, actor_id, payload)
+         VALUES ($1, 'asset', $2, 'updated', $3, '{}'::jsonb)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(id)
+    .bind(user.id)
+    .execute(&mut *tx)
+    .await
+    .map_err(ApiError::internal)?;
+
+    tx.commit().await.map_err(ApiError::internal)?;
 
     let asset = fetch_asset(&state, id)
         .await?

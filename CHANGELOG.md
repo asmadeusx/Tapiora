@@ -5,6 +5,19 @@
 
 ## [Unreleased]
 
+## [v0.6.0] - 2026-12-27
+
+### Added
+
+- Сценарии жизненного цикла актива: выдача сотруднику (авто-подстановка РМ), закрепление за отделом, возврат, в ремонт (перемещение в локацию «Ремонт»), из ремонта, перемещение, списание.
+- История актива: `events` + `assignments`, эндпоинт `/api/v1/assets/{id}/history`, таймлайн событий и таблица назначений в карточке.
+- `written_off` — терминальное состояние: действия и редактирование запрещены (`ASSET_WRITTEN_OFF`).
+- Модальные окна действий в карточке актива, выбор ответственного/отдела/локации, причина.
+
+### Changed
+
+- Адаптивная вёрстка под FullHD/2K: увеличена рабочая область, таблицы прокручиваются горизонтально внутри карточки, кнопки действий в строках не переносятся, компактные фильтры активов.
+
 ## [v0.5.0] - 2026-12-27
 
 ### Added
@@ -67,6 +80,7 @@
 - GitHub Actions: CI, release (multi-arch backend image + frontend bundle), GitHub Pages.
 - `scripts/bump-version.ps1`, лендинг-заглушка, README, SECURITY, CHANGELOG.
 
+[v0.6.0]: https://github.com/asmadeusx/tapiora/compare/v0.5.0...v0.6.0
 [v0.5.0]: https://github.com/asmadeusx/tapiora/compare/v0.4.0...v0.5.0
 [v0.4.0]: https://github.com/asmadeusx/tapiora/compare/v0.3.0...v0.4.0
 [v0.3.0]: https://github.com/asmadeusx/tapiora/compare/v0.2.0...v0.3.0

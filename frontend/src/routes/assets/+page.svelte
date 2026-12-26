@@ -418,7 +418,7 @@
 			<p class="muted">{t('assets_empty')}</p>
 		{:else}
 			<div class="table-wrap">
-				<table>
+				<table class="assets-table">
 					<thead>
 						<tr>
 							<th><button class="th-btn" type="button" onclick={() => toggleSort('short_code')}>{t('assets_short_code')}{arrow('short_code')}</button></th>
@@ -447,7 +447,12 @@
 									<div class="actions">
 										<a class="button button-ghost" href={`/assets/${asset.id}`}>{t('assets_open')}</a>
 										{#if isAdmin}
-											<button class="button-ghost" type="button" onclick={() => openEdit(asset)}>
+											<button
+												class="button-ghost"
+												type="button"
+												disabled={asset.status === 'written_off'}
+												onclick={() => openEdit(asset)}
+											>
 												{t('assets_edit')}
 											</button>
 										{/if}

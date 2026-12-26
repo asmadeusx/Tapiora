@@ -284,7 +284,7 @@
 			<p class="muted">{t('employees_empty')}</p>
 		{:else}
 			<div class="table-wrap">
-				<table>
+				<table class="employees-table">
 					<thead>
 						<tr>
 							<th><button class="th-btn" type="button" onclick={() => toggleSort('full_name')}>{t('common_full_name')}{arrow('full_name')}</button></th>

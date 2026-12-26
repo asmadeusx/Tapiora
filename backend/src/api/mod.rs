@@ -6,6 +6,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::infra::config::Config;
 
+mod asset_actions;
 mod assets;
 mod auth;
 mod employees;
@@ -85,6 +86,42 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/assets/{id}",
             get(assets::get_asset).patch(assets::update_asset),
+        )
+        .route(
+            "/api/v1/assets/{id}/history",
+            get(asset_actions::history),
+        )
+        .route(
+            "/api/v1/assets/{id}/actions/assign",
+            post(asset_actions::assign),
+        )
+        .route(
+            "/api/v1/assets/{id}/actions/assign-department",
+            post(asset_actions::assign_department),
+        )
+        .route(
+            "/api/v1/assets/{id}/actions/return",
+            post(asset_actions::return_asset),
+        )
+        .route(
+            "/api/v1/assets/{id}/actions/repair",
+            post(asset_actions::repair),
+        )
+        .route(
+            "/api/v1/assets/{id}/actions/repair-return",
+            post(asset_actions::repair_return),
+        )
+        .route(
+            "/api/v1/assets/{id}/actions/from-repair",
+            post(asset_actions::repair_return),
+        )
+        .route(
+            "/api/v1/assets/{id}/actions/write-off",
+            post(asset_actions::write_off),
+        )
+        .route(
+            "/api/v1/assets/{id}/actions/move",
+            post(asset_actions::move_asset),
         )
         .route(
             "/api/v1/locations",
