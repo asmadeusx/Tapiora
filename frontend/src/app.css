@@ -585,6 +585,51 @@ hr {
 	margin-top: 1rem;
 }
 
+.inactive-row {
+	opacity: 0.55;
+}
+
+.tree-branch {
+	color: var(--muted);
+	opacity: 0.65;
+}
+
+.type-badge {
+	display: inline-block;
+	padding: 0.12rem 0.5rem;
+	border-radius: 999px;
+	font-size: 0.75rem;
+	font-weight: 600;
+	white-space: nowrap;
+	border: 1px solid var(--border);
+	background: var(--glass);
+}
+
+.type-holding,
+.type-legal_entity {
+	border-color: rgba(109, 124, 255, 0.5);
+	box-shadow: 0 0 12px rgba(109, 124, 255, 0.25);
+	color: #aab6ff;
+}
+
+.type-office,
+.type-room {
+	border-color: rgba(34, 211, 238, 0.45);
+	color: #7ce3f5;
+}
+
+.type-department,
+.type-workplace {
+	border-color: rgba(192, 132, 252, 0.45);
+	color: #d8b4fe;
+}
+
+.type-repair,
+.type-warehouse {
+	border-color: rgba(250, 204, 21, 0.4);
+	color: #fde68a;
+}
+
 @media (max-width: 640px) {
 	main {
 		padding: 1.25rem 0.8rem 2.5rem;

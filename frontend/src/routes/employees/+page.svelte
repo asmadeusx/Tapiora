@@ -51,7 +51,7 @@
 
 	async function init() {
 		try {
-			const payload = await api('/api/v1/locations?type=department&per_page=100');
+			const payload = await api('/api/v1/locations?type=department&per_page=100&is_active=true');
 			departments = payload.data;
 		} catch {
 			departments = [];

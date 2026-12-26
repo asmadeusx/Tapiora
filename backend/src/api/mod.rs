@@ -73,7 +73,21 @@ pub fn router(state: AppState) -> Router {
                 .patch(employees::update_employee)
                 .delete(employees::deactivate_employee),
         )
-        .route("/api/v1/locations", get(locations::list_locations))
+        .route(
+            "/api/v1/locations",
+            get(locations::list_locations).post(locations::create_location),
+        )
+        .route("/api/v1/locations/tree", get(locations::locations_tree))
+        .route(
+            "/api/v1/locations/{id}",
+            get(locations::get_location)
+                .patch(locations::update_location)
+                .delete(locations::deactivate_location),
+        )
+        .route(
+            "/api/v1/locations/{id}/move",
+            post(locations::move_location),
+        )
         .fallback(not_found)
         .layer(TraceLayer::new_for_http())
         .with_state(state)

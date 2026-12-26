@@ -5,6 +5,17 @@
 
 ## [Unreleased]
 
+## [v0.4.0] - 2026-12-27
+
+### Added
+
+- Дерево локаций `/api/v1/locations/tree` (все типы, вложенные `children`) и CRUD локаций.
+- Перемещение локаций (`PATCH /api/v1/locations/{id}` и `POST /api/v1/locations/{id}/move`) с запретом циклов.
+- Правило multi-org: вторая корневая организация невозможна без holding (`MULTI_ORG_REQUIRES_HOLDING`).
+- Мягкая деактивация локаций: запрет при наличии дочерних узлов или активов с перечислением в ошибке (`LOCATION_HAS_CHILDREN`/`LOCATION_HAS_ASSETS`).
+- Фильтр `is_active` для списка локаций; выбор отделов сотрудника только среди активных.
+- Страница «Локации»: дерево, создание, редактирование, перемещение и деактивация в glass glow стиле (RU/EN).
+
 ## [v0.3.0] - 2026-12-27
 
 ### Added
@@ -45,6 +56,7 @@
 - GitHub Actions: CI, release (multi-arch backend image + frontend bundle), GitHub Pages.
 - `scripts/bump-version.ps1`, лендинг-заглушка, README, SECURITY, CHANGELOG.
 
+[v0.4.0]: https://github.com/asmadeusx/tapiora/compare/v0.3.0...v0.4.0
 [v0.3.0]: https://github.com/asmadeusx/tapiora/compare/v0.2.0...v0.3.0
 [v0.2.0]: https://github.com/asmadeusx/tapiora/compare/v0.1.0...v0.2.0
 [v0.1.0]: https://github.com/asmadeusx/tapiora/releases/tag/v0.1.0
