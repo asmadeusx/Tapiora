@@ -1,0 +1,7 @@
+[advisories]
+# These crates are only optional dependency graph entries of sqlx (mysql/sqlite
+# drivers are disabled via default-features = false and are not compiled or linked).
+ignore = [
+    "RUSTSEC-2026-0459", # libsqlite3-sys (unused optional sqlx-sqlite dependency)
+    "RUSTSEC-2023-0071", # rsa (unused optional sqlx-mysql dependency)
+]

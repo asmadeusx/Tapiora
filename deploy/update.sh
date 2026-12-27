@@ -103,7 +103,16 @@ as_root tar -xzf "${INSTALL_DIR}/frontend.tar.gz" -C "${INSTALL_DIR}/static.new"
 as_root rm -f "${INSTALL_DIR}/frontend.tar.gz"
 
 # All downloads succeeded; commit the new release.
-as_root mkdir -p "${INSTALL_DIR}/data/attachments"
+as_root mkdir -p "${INSTALL_DIR}/data/attachments" "${INSTALL_DIR}/data/backups"
+if ! as_root grep -q '^BACKUP_ENCRYPTION_KEY=' "$ENV_FILE"; then
+    backup_key="$(as_root openssl rand -hex 24 2>/dev/null || true)"
+    if [[ -z "$backup_key" ]]; then
+        backup_key="$(as_root sh -c "LC_ALL=C tr -dc 'a-f0-9' < /dev/urandom | head -c 48" || true)"
+    fi
+    [[ -n "$backup_key" ]] || die "Failed to generate BACKUP_ENCRYPTION_KEY"
+    printf '\nBACKUP_ENCRYPTION_KEY=%s\nBACKUP_ALERT_WEBHOOK=\nBACKUP_DRILL=1\n' "$backup_key" | as_root tee -a "$ENV_FILE" >/dev/null
+    as_root chmod 600 "$ENV_FILE"
+fi
 as_root sed -i "s/^VERSION=.*/VERSION=${TAG}/" "$ENV_FILE"
 for file in docker-compose.yml Caddyfile backup.sh; do
     as_root mv "${INSTALL_DIR}/${file}.tmp" "${INSTALL_DIR}/${file}"

@@ -2,6 +2,16 @@
 const responseCache = new Map();
 /** @type {Map<string, Promise<unknown>>} */
 const inflight = new Map();
+let csrfToken = '';
+
+/** @param {string | null | undefined} token */
+export function setCsrfToken(token) {
+	csrfToken = token ?? '';
+}
+
+export function getCsrfToken() {
+	return csrfToken;
+}
 
 /**
  * Perform a JSON API request and unwrap Tapiora's `{ data, meta }` envelope.
@@ -14,6 +24,9 @@ export async function api(path, options = {}) {
 	/** @type {Record<string, string>} */
 	const headers = { ...(options.headers ?? {}) };
 	if (hasBody) headers['Content-Type'] = 'application/json';
+	if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && csrfToken) {
+		headers['X-CSRF-Token'] = csrfToken;
+	}
 
 	const cacheKey = `${method} ${path}`;
 	const cacheTtl = options.cacheTtl ?? 0;
@@ -39,6 +52,9 @@ export async function api(path, options = {}) {
 		const response = await fetch(path, init);
 		const contentType = response.headers.get('content-type') ?? '';
 		const payload = contentType.includes('application/json') ? await response.json() : null;
+		if (payload && typeof payload === 'object' && typeof payload.data?.csrf_token === 'string') {
+			setCsrfToken(payload.data.csrf_token);
+		}
 
 		if (!response.ok) {
 			const code = payload?.error?.code ?? `HTTP_${response.status}`;

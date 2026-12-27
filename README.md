@@ -3,10 +3,10 @@
 > IT asset management system with QR labels, hierarchical locations, and mobile-first UI. Rust + PostgreSQL + SvelteKit.
 
 [![CI](https://github.com/asmadeusx/tapiora/actions/workflows/ci.yml/badge.svg)](https://github.com/asmadeusx/tapiora/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v1.1.0)
+![Version](https://img.shields.io/badge/version-v1.2.0)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-**Версия:** v1.1.0 (stable)
+**Версия:** v1.2.0 (stable)
 
 ## Возможности
 
@@ -23,6 +23,7 @@
 - Инвентаризация: сессии, QR/ручное сканирование, расхождения (найдено/не найдено/перемещено), печатные описи.
 - Вложения у активов и локаций (до 10 МБ), печатные формы актов, глобальный поиск `Ctrl+K`, сохранённые фильтры, массовые операции, уведомления в UI, атрибуты `attrs`.
 - Интеграции: OIDC/LDAP SSO, API-токены Bearer, вебхуки/Telegram, выгрузка для 1С, плановые email-отчёты, журнал аудита.
+- Безопасность и эксплуатация: CSRF-токены, security headers Caddy, настраиваемая политика паролей (top-1000/top-10k, история, срок действия), активные сессии с отзывом, шифрованные backup с restore-drill, `/metrics`, health-дашборд, request-id, Sentry/агрегация ошибок, `cargo audit`/`npm audit`/Dependabot, лимиты ресурсов и log rotation.
 - Выбор валюты стоимости, печатная карточка актива, ежедневные email-уведомления о гарантиях и лицензиях администраторам.
 - Полный установщик, обновление и удаление: `install.sh`, `update.sh`, `uninstall.sh`, systemd unit, healthcheck бэкапов и документация восстановления.
 - Иерархия локаций «группа компаний → юрлицо → офис → кабинет → отдел → рабочее место».
@@ -85,10 +86,10 @@ npm run e2e    # Playwright E2E (нужен запущенный backend + previ
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/asmadeusx/tapiora/main/deploy/install.sh \
-  | sudo bash -s -- --yes --base-url=https://tapiora.office --version=v1.1.0
+  | sudo bash -s -- --yes --base-url=https://tapiora.office --version=v1.2.0
 ```
 
-Обновление существующей установки: `update.sh --version=v1.1.0`; удаление: `uninstall.sh` (данные сохраняются, `--purge` удаляет каталог).
+Обновление существующей установки: `update.sh --version=v1.2.0`; удаление: `uninstall.sh` (данные сохраняются, `--purge` удаляет каталог).
 
 ## Документация
 

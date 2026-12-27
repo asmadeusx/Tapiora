@@ -220,6 +220,18 @@ pub async fn init(
     upsert_setting(&mut tx, "warranty_notify_days", json!([30, 60, 90]))
         .await
         .map_err(ApiError::internal)?;
+    upsert_setting(&mut tx, "password_policy_level", json!("top1000"))
+        .await
+        .map_err(ApiError::internal)?;
+    upsert_setting(&mut tx, "password_min_length", json!(4))
+        .await
+        .map_err(ApiError::internal)?;
+    upsert_setting(&mut tx, "password_history_count", json!(5))
+        .await
+        .map_err(ApiError::internal)?;
+    upsert_setting(&mut tx, "password_expiry_days", json!(0))
+        .await
+        .map_err(ApiError::internal)?;
 
     let email_enabled = req.email.as_ref().map(|cfg| cfg.enabled).unwrap_or(false);
     let email_cfg = req.email.as_ref();

@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::{ApiError, AppState, auth::CurrentUser};
 
-const SETTING_KEYS: [&str; 31] = [
+const SETTING_KEYS: [&str; 35] = [
     "organization_name",
     "inventory_format",
     "inventory_number_length",
@@ -36,6 +36,10 @@ const SETTING_KEYS: [&str; 31] = [
     "last_warranty_notify_date",
     "email_outbox_retention_days",
     "events_retention_days",
+    "password_policy_level",
+    "password_min_length",
+    "password_history_count",
+    "password_expiry_days",
 ];
 
 const SECRET_KEYS: [&str; 3] = [
@@ -61,6 +65,22 @@ fn validate_setting(key: &str, value: &Value) -> Result<(), String> {
         "email_outbox_retention_days" | "events_retention_days" => match value.as_i64() {
             Some(days) if (0..=36500).contains(&days) => Ok(()),
             _ => Err(format!("{key} must be between 0 and 36500")),
+        },
+        "password_policy_level" => match value.as_str() {
+            Some("top1000" | "top10000") => Ok(()),
+            _ => Err("password_policy_level must be top1000 or top10000".into()),
+        },
+        "password_min_length" => match value.as_i64() {
+            Some(length) if (4..=128).contains(&length) => Ok(()),
+            _ => Err("password_min_length must be between 4 and 128".into()),
+        },
+        "password_history_count" => match value.as_i64() {
+            Some(count) if (0..=20).contains(&count) => Ok(()),
+            _ => Err("password_history_count must be between 0 and 20".into()),
+        },
+        "password_expiry_days" => match value.as_i64() {
+            Some(days) if (0..=3650).contains(&days) => Ok(()),
+            _ => Err("password_expiry_days must be between 0 and 3650".into()),
         },
         "email_smtp_port" => match value.as_i64() {
             Some(port) if (1..=65535).contains(&port) => Ok(()),

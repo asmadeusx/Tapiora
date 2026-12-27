@@ -5,9 +5,10 @@ use std::time::{Duration, Instant};
 use axum::{
     Json,
     extract::{FromRequestParts, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
+use chrono::{DateTime, Utc};
 use rand::RngCore;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -16,7 +17,7 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use super::{ApiError, AppState};
-use crate::domain::password::{hash_password, validate_password, verify_password};
+use crate::domain::password::{hash_password, verify_password};
 
 pub const SESSION_COOKIE: &str = "tapiora_session";
 const SESSION_TTL_DAYS: i64 = 7;
@@ -100,6 +101,9 @@ pub struct CurrentUser {
     pub dashboard_mode: String,
     pub employee_id: Option<Uuid>,
     pub employee_department_id: Option<Uuid>,
+    pub csrf_token: Option<String>,
+    pub session_id: Option<Uuid>,
+    pub password_expired: bool,
 }
 
 impl CurrentUser {
@@ -121,8 +125,51 @@ impl CurrentUser {
             "language": self.language,
             "dashboard_mode": self.dashboard_mode,
             "employee_id": self.employee_id,
+            "password_expired": self.password_expired,
         })
     }
+
+    pub fn to_json_with_session(&self) -> Value {
+        let mut value = self.to_json();
+        if let Some(object) = value.as_object_mut() {
+            object.insert("csrf_token".to_string(), json!(self.csrf_token));
+            object.insert("session_id".to_string(), json!(self.session_id));
+        }
+        value
+    }
+}
+
+fn mutating_method(method: &Method) -> bool {
+    matches!(
+        *method,
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+    )
+}
+
+fn csrf_valid(headers: &HeaderMap, expected: &str) -> bool {
+    headers
+        .get("x-csrf-token")
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.trim() == expected)
+        .unwrap_or(false)
+}
+
+fn csrf_error() -> ApiError {
+    ApiError::new(
+        StatusCode::FORBIDDEN,
+        "CSRF_INVALID",
+        "CSRF token is missing or invalid",
+    )
+}
+
+fn password_change_allowed_path(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/v1/auth/me"
+            | "/api/v1/auth/password"
+            | "/api/v1/auth/logout"
+            | "/api/v1/auth/sessions"
+    ) || path.starts_with("/api/v1/auth/sessions/")
 }
 
 impl FromRequestParts<AppState> for CurrentUser {
@@ -134,12 +181,17 @@ impl FromRequestParts<AppState> for CurrentUser {
     ) -> Result<Self, Self::Rejection> {
         let session_token = extract_cookie(&parts.headers, SESSION_COOKIE);
         let bearer = bearer_token(&parts.headers);
-        let (row, session_id) = if let Some(token) = bearer {
+        let method = parts.method.clone();
+        let path = parts.uri.path().to_string();
+        let (row, session_id, csrf_token) = if let Some(token) = bearer {
             let token_hash = hash_token(&token);
             let row = sqlx::query(
                 "SELECT u.id, u.email, u.full_name, u.role, u.theme,
                         u.language, u.dashboard_mode, u.employee_id,
-                        e.department_id AS employee_department_id, u.is_active
+                        e.department_id AS employee_department_id, u.is_active,
+                        u.password_changed_at,
+                        COALESCE((SELECT (value #>> '{}')::bigint FROM settings
+                                  WHERE key = 'password_expiry_days'), 0)::bigint AS password_expiry_days
                  FROM api_tokens t
                  JOIN users u ON u.id = t.user_id
                  LEFT JOIN employees e ON e.id = u.employee_id
@@ -155,13 +207,16 @@ impl FromRequestParts<AppState> for CurrentUser {
                 .execute(&state.pool)
                 .await
                 .map_err(ApiError::internal)?;
-            (row, None)
+            (row, None, None)
         } else if let Some(token) = session_token {
             let token_hash = hash_token(&token);
             let row = sqlx::query(
-                "SELECT s.id AS session_id, u.id, u.email, u.full_name, u.role, u.theme,
-                        u.language, u.dashboard_mode, u.employee_id,
-                        e.department_id AS employee_department_id, u.is_active
+                "SELECT s.id AS session_id, s.csrf_token, u.id, u.email, u.full_name, u.role,
+                        u.theme, u.language, u.dashboard_mode, u.employee_id,
+                        e.department_id AS employee_department_id, u.is_active,
+                        u.password_changed_at,
+                        COALESCE((SELECT (value #>> '{}')::bigint FROM settings
+                                  WHERE key = 'password_expiry_days'), 0)::bigint AS password_expiry_days
                  FROM sessions s
                  JOIN users u ON u.id = s.user_id
                  LEFT JOIN employees e ON e.id = u.employee_id
@@ -173,7 +228,12 @@ impl FromRequestParts<AppState> for CurrentUser {
             .map_err(ApiError::internal)?
             .ok_or_else(ApiError::unauthorized)?;
             let session_id: Uuid = row.try_get("session_id").map_err(ApiError::internal)?;
-            (row, Some(session_id))
+            let csrf_token: String = row.try_get("csrf_token").map_err(ApiError::internal)?;
+            let headers = &parts.headers;
+            if mutating_method(&method) && !csrf_valid(headers, &csrf_token) {
+                return Err(csrf_error());
+            }
+            (row, Some(session_id), Some(csrf_token))
         } else {
             return Err(ApiError::unauthorized());
         };
@@ -181,6 +241,22 @@ impl FromRequestParts<AppState> for CurrentUser {
         let is_active: bool = row.try_get("is_active").map_err(ApiError::internal)?;
         if !is_active {
             return Err(ApiError::unauthorized());
+        }
+
+        let password_changed_at: DateTime<Utc> = row
+            .try_get("password_changed_at")
+            .map_err(ApiError::internal)?;
+        let password_expiry_days: i64 = row
+            .try_get("password_expiry_days")
+            .map_err(ApiError::internal)?;
+        let password_expired =
+            super::password_policy::is_expired(password_changed_at, password_expiry_days);
+        if password_expired && !password_change_allowed_path(&path) {
+            return Err(ApiError::new(
+                StatusCode::FORBIDDEN,
+                "PASSWORD_EXPIRED",
+                "Password has expired; change it in profile",
+            ));
         }
 
         if let Some(session_id) = session_id {
@@ -208,6 +284,9 @@ impl FromRequestParts<AppState> for CurrentUser {
             employee_department_id: row
                 .try_get("employee_department_id")
                 .map_err(ApiError::internal)?,
+            csrf_token,
+            session_id,
+            password_expired,
         })
     }
 }
@@ -246,7 +325,7 @@ pub fn extract_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
     None
 }
 
-fn client_ip(headers: &HeaderMap) -> String {
+pub(super) fn client_ip(headers: &HeaderMap) -> String {
     if let Some(forwarded) = headers
         .get("x-forwarded-for")
         .and_then(|value| value.to_str().ok())
@@ -298,20 +377,38 @@ fn data_response(body: Value, cookie: Option<String>) -> Response {
     }
 }
 
-pub(super) async fn create_session(pool: &PgPool, user_id: Uuid) -> Result<String, sqlx::Error> {
+pub(super) async fn create_session(
+    pool: &PgPool,
+    user_id: Uuid,
+    ip_address: Option<&str>,
+    user_agent: Option<&str>,
+) -> Result<(String, String), sqlx::Error> {
     let token = random_token();
     let token_hash = hash_token(&token);
+    let csrf_token = random_token();
+    let user_agent = user_agent.map(|value| value.chars().take(500).collect::<String>());
     sqlx::query(
-        "INSERT INTO sessions (id, user_id, token_hash, expires_at)
-         VALUES ($1, $2, $3, now() + make_interval(days => $4))",
+        "INSERT INTO sessions (id, user_id, token_hash, csrf_token, ip_address, user_agent, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(days => $7))",
     )
     .bind(Uuid::now_v7())
     .bind(user_id)
     .bind(token_hash)
+    .bind(&csrf_token)
+    .bind(ip_address)
+    .bind(user_agent)
     .bind(SESSION_TTL_DAYS as i32)
     .execute(pool)
     .await?;
-    Ok(token)
+    Ok((token, csrf_token))
+}
+
+pub(super) fn user_agent(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get(header::USER_AGENT)
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
 }
 
 async fn verify_password_async(password: String, hash: String) -> Result<bool, ApiError> {
@@ -327,8 +424,22 @@ async fn hash_password_async(password: String) -> Result<String, ApiError> {
         .map_err(ApiError::internal)
 }
 
-fn check_password_policy(password: &str) -> Result<(), ApiError> {
-    validate_password(password).map_err(|message| ApiError::bad_request("WEAK_PASSWORD", message))
+async fn check_policy_and_history(
+    state: &AppState,
+    user_id: Uuid,
+    new_password: &str,
+    current_hash: Option<&str>,
+) -> Result<crate::domain::password::PasswordPolicy, ApiError> {
+    let policy = super::password_policy::validate_new_password(&state.pool, new_password).await?;
+    super::password_policy::check_password_history(
+        &state.pool,
+        user_id,
+        new_password,
+        current_hash,
+        policy.history_count,
+    )
+    .await?;
+    Ok(policy)
 }
 
 fn validate_email(email: &str) -> Result<String, ApiError> {
@@ -361,7 +472,9 @@ pub async fn login(
     let email = req.email.trim().to_lowercase();
     let mut row = sqlx::query(
         "SELECT id, email, full_name, role, theme, language, dashboard_mode, employee_id,
-                password_hash, is_active
+                password_hash, is_active, password_changed_at,
+                COALESCE((SELECT (value #>> '{}')::bigint FROM settings
+                          WHERE key = 'password_expiry_days'), 0)::bigint AS password_expiry_days
          FROM users WHERE lower(email) = $1",
     )
     .bind(&email)
@@ -395,7 +508,10 @@ pub async fn login(
         && let Some(user_id) = super::sso::ldap_authenticate(&state, &email, &req.password).await?
     {
         let ldap_row = sqlx::query(
-            "SELECT id, email, full_name, role, theme, language, dashboard_mode, employee_id
+            "SELECT id, email, full_name, role, theme, language, dashboard_mode, employee_id,
+                    password_changed_at,
+                    COALESCE((SELECT (value #>> '{}')::bigint FROM settings
+                              WHERE key = 'password_expiry_days'), 0)::bigint AS password_expiry_days
              FROM users WHERE id = $1",
         )
         .bind(user_id)
@@ -413,11 +529,18 @@ pub async fn login(
     state.rate_limiter.reset(&ip);
 
     let user_id: Uuid = row.try_get("id").map_err(ApiError::internal)?;
-    let token = create_session(&state.pool, user_id)
+    let agent = user_agent(&headers);
+    let (token, csrf_token) = create_session(&state.pool, user_id, Some(&ip), agent.as_deref())
         .await
         .map_err(ApiError::internal)?;
     let cookie = session_cookie(&token, state.config.cookie_secure());
 
+    let changed_at: DateTime<Utc> = row
+        .try_get("password_changed_at")
+        .map_err(ApiError::internal)?;
+    let expiry_days: i64 = row
+        .try_get("password_expiry_days")
+        .map_err(ApiError::internal)?;
     let user = json!({
         "id": user_id,
         "email": row.try_get::<String, _>("email").map_err(ApiError::internal)?,
@@ -427,14 +550,30 @@ pub async fn login(
         "language": row.try_get::<String, _>("language").map_err(ApiError::internal)?,
         "dashboard_mode": row.try_get::<String, _>("dashboard_mode").map_err(ApiError::internal)?,
         "employee_id": row.try_get::<Option<Uuid>, _>("employee_id").map_err(ApiError::internal)?,
+        "password_expired": super::password_policy::is_expired(changed_at, expiry_days),
+        "csrf_token": csrf_token,
     });
 
     Ok(data_response(json!({ "data": user }), Some(cookie)))
 }
 
-pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
+pub async fn logout(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
     if let Some(token) = extract_cookie(&headers, SESSION_COOKIE) {
         let token_hash = hash_token(&token);
+        let csrf_token: Option<String> =
+            sqlx::query_scalar("SELECT csrf_token FROM sessions WHERE token_hash = $1")
+                .bind(&token_hash)
+                .fetch_optional(&state.pool)
+                .await
+                .map_err(ApiError::internal)?;
+        if let Some(expected) = csrf_token
+            && !csrf_valid(&headers, &expected)
+        {
+            return Err(csrf_error());
+        }
         let _ = sqlx::query("DELETE FROM sessions WHERE token_hash = $1")
             .bind(token_hash)
             .execute(&state.pool)
@@ -446,11 +585,11 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Respon
         Json(json!({ "data": { "message": "Logged out" } })),
     )
         .into_response();
-    with_cookie(response, cookie)
+    Ok(with_cookie(response, cookie))
 }
 
 pub async fn me(user: CurrentUser) -> Json<Value> {
-    Json(json!({ "data": user.to_json() }))
+    Json(json!({ "data": user.to_json_with_session() }))
 }
 
 #[derive(Deserialize)]
@@ -534,6 +673,7 @@ pub async fn update_me(
             "language": language,
             "dashboard_mode": dashboard_mode,
             "employee_id": user.employee_id,
+            "password_expired": user.password_expired,
         }
     })))
 }
@@ -546,46 +686,53 @@ pub struct ChangePasswordRequest {
 
 pub async fn change_password(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Json(req): Json<ChangePasswordRequest>,
 ) -> Result<Response, ApiError> {
-    check_password_policy(&req.new_password)?;
-
     let password_hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
         .bind(user.id)
         .fetch_one(&state.pool)
         .await
         .map_err(ApiError::internal)?;
 
-    if !verify_password_async(req.current_password, password_hash).await? {
+    if !verify_password_async(req.current_password, password_hash.clone()).await? {
         return Err(ApiError::bad_request(
             "INVALID_PASSWORD",
             "Current password is incorrect",
         ));
     }
 
+    let policy =
+        check_policy_and_history(&state, user.id, &req.new_password, Some(&password_hash)).await?;
     let new_hash = hash_password_async(req.new_password).await?;
 
-    sqlx::query("UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2")
-        .bind(&new_hash)
-        .bind(user.id)
-        .execute(&state.pool)
-        .await
-        .map_err(ApiError::internal)?;
-
+    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
+    super::password_policy::record_password_change(
+        &mut tx,
+        user.id,
+        Some(&password_hash),
+        &new_hash,
+        policy.history_count,
+    )
+    .await
+    .map_err(ApiError::internal)?;
     sqlx::query("DELETE FROM sessions WHERE user_id = $1")
         .bind(user.id)
-        .execute(&state.pool)
+        .execute(&mut *tx)
         .await
         .map_err(ApiError::internal)?;
+    tx.commit().await.map_err(ApiError::internal)?;
 
-    let token = create_session(&state.pool, user.id)
+    let ip = client_ip(&headers);
+    let agent = user_agent(&headers);
+    let (token, csrf_token) = create_session(&state.pool, user.id, Some(&ip), agent.as_deref())
         .await
         .map_err(ApiError::internal)?;
     let cookie = session_cookie(&token, state.config.cookie_secure());
 
     Ok(data_response(
-        json!({ "data": { "message": "Password changed" } }),
+        json!({ "data": { "message": "Password changed", "csrf_token": csrf_token } }),
         Some(cookie),
     ))
 }
@@ -663,8 +810,6 @@ pub async fn reset_password(
     State(state): State<AppState>,
     Json(req): Json<ResetPasswordRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    check_password_policy(&req.new_password)?;
-
     let token_hash = hash_token(req.token.trim());
     let row = sqlx::query(
         "SELECT id, user_id FROM password_resets
@@ -681,15 +826,22 @@ pub async fn reset_password(
     let reset_id: Uuid = row.try_get("id").map_err(ApiError::internal)?;
     let user_id: Uuid = row.try_get("user_id").map_err(ApiError::internal)?;
 
+    let current_hash = super::password_policy::current_password_hash(&state.pool, user_id).await?;
+    let policy =
+        check_policy_and_history(&state, user_id, &req.new_password, current_hash.as_deref())
+            .await?;
     let new_hash = hash_password_async(req.new_password).await?;
 
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
-    sqlx::query("UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2")
-        .bind(&new_hash)
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(ApiError::internal)?;
+    super::password_policy::record_password_change(
+        &mut tx,
+        user_id,
+        current_hash.as_deref(),
+        &new_hash,
+        policy.history_count,
+    )
+    .await
+    .map_err(ApiError::internal)?;
     sqlx::query("UPDATE password_resets SET used_at = now() WHERE id = $1")
         .bind(reset_id)
         .execute(&mut *tx)

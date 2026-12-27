@@ -52,6 +52,10 @@
 
 	let emailRetention = $state(90);
 	let eventsRetention = $state(365);
+	let passwordLevel = $state('top1000');
+	let passwordMinLength = $state(4);
+	let passwordHistoryCount = $state(5);
+	let passwordExpiryDays = $state(0);
 
 	$effect(() => {
 		if (!auth.loaded) return;
@@ -127,6 +131,10 @@
 			ldapDefaultRole = str(d, 'ldap_default_role', 'readonly');
 			emailRetention = num(d, 'email_outbox_retention_days', 90);
 			eventsRetention = num(d, 'events_retention_days', 365);
+			passwordLevel = str(d, 'password_policy_level', 'top1000');
+			passwordMinLength = num(d, 'password_min_length', 4);
+			passwordHistoryCount = num(d, 'password_history_count', 5);
+			passwordExpiryDays = num(d, 'password_expiry_days', 0);
 			tokens = tokensPayload.data ?? [];
 			assetsCount = assetsPayload.meta?.total ?? 0;
 		} catch (err) {
@@ -171,7 +179,11 @@
 			ldap_user_dn_template: ldapDnTemplate.trim(),
 			ldap_default_role: ldapDefaultRole,
 			email_outbox_retention_days: Number(emailRetention),
-			events_retention_days: Number(eventsRetention)
+			events_retention_days: Number(eventsRetention),
+			password_policy_level: passwordLevel,
+			password_min_length: Number(passwordMinLength),
+			password_history_count: Number(passwordHistoryCount),
+			password_expiry_days: Number(passwordExpiryDays)
 		};
 		if (smtpPassword.trim()) body.email_smtp_password = smtpPassword.trim();
 		if (telegramToken.trim()) body.notify_telegram_bot_token = telegramToken.trim();
@@ -339,6 +351,32 @@
 				</section>
 
 				<section class="settings-section">
+					<h2>{t('settings_password_policy')}</h2>
+					<div class="form-grid">
+						<label>
+							{t('settings_password_level')}
+							<select bind:value={passwordLevel}>
+								<option value="top1000">{t('settings_password_top1000')}</option>
+								<option value="top10000">{t('settings_password_top10000')}</option>
+							</select>
+						</label>
+						<label>
+							{t('settings_password_min_length')}
+							<input type="number" min="4" max="128" bind:value={passwordMinLength} />
+						</label>
+						<label>
+							{t('settings_password_history')}
+							<input type="number" min="0" max="20" bind:value={passwordHistoryCount} />
+						</label>
+						<label>
+							{t('settings_password_expiry')}
+							<input type="number" min="0" max="3650" bind:value={passwordExpiryDays} />
+						</label>
+					</div>
+					<p class="muted">{t('settings_password_hint')}</p>
+				</section>
+
+				<section class="settings-section">
 					<h2>{t('settings_retention')}</h2>
 					<div class="form-grid">
 						<label>{t('settings_email_retention')}<input type="number" min="0" max="36500" bind:value={emailRetention} /></label>
@@ -357,6 +395,7 @@
 				<div class="actions">
 					<a class="button button-ghost" href="/api/v1/integrations/1c/assets.csv" download>{t('integrations_1c_export')}</a>
 					<a class="button button-ghost" href="/api/v1/import/templates/assets" download>{t('reports_import_template')}</a>
+					<a class="button button-ghost" href="/admin/health">{t('nav_health')}</a>
 				</div>
 			</section>
 

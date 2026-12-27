@@ -109,4 +109,8 @@ test('login, assets, actions, reports and labels work end to end', async ({ page
 	await expect(page.locator('main h1')).toBeVisible();
 	await page.goto('/admin/audit');
 	await expect(page.locator('main h1')).toBeVisible();
+	await page.goto('/profile');
+	await expect(page.locator('.session-item').first()).toBeVisible();
+	await page.goto('/admin/health');
+	await expect(page.locator('.health-kpis')).toBeVisible();
 });

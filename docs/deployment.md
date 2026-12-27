@@ -96,6 +96,7 @@ sudo systemctl stop tapiora.service
 ├── ssh/                     # опциональные ключи для rsync по SSH (chmod 700)
 ├── static/                  # статика фронтенда
 ├── data/postgres/
+├── data/attachments/
 ├── data/backups/
 ├── caddy_data/
 └── caddy_config/
@@ -105,10 +106,14 @@ sudo systemctl stop tapiora.service
 
 `backup`-контейнер выполняет `backup.sh` по расписанию `BACKUP_CRON` (по умолчанию `0 3 * * *`):
 
-1. `pg_dump -Fc` в `/opt/tapiora/data/backups/tapiora_<UTC timestamp>.dump`;
-2. ротация: хранятся последние `BACKUP_KEEP` дампов (по умолчанию 14);
-3. опционально `rsync` в `BACKUP_REMOTE` (например `backup@nas:/srv/tapiora/`);
-4. запись метки `/opt/tapiora/data/backups/last_success` (UTC).
+1. `pg_dump -Fc` во временный файл и проверка `pg_restore --list`;
+2. шифрование AES-256-CBC (`openssl enc -pbkdf2`) ключом `BACKUP_ENCRYPTION_KEY` в `tapiora_<UTC timestamp>.dump.enc` (при пустом ключе — `.dump`, не рекомендуется);
+3. restore-drill (`BACKUP_DRILL=1`): дамп (с расшифровкой при необходимости) восстанавливается во временную БД `tapiora_restore_check_*`, проверяется наличие таблиц, БД удаляется, пишется метка `last_restore_drill`;
+4. ротация: хранятся последние `BACKUP_KEEP` дампов (по умолчанию 14);
+5. опционально `rsync` в `BACKUP_REMOTE` (например `backup@nas:/srv/tapiora/`);
+6. запись метки `/opt/tapiora/data/backups/last_success` (UTC); при ошибке пишется `last_backup_error` и отправляется POST в `BACKUP_ALERT_WEBHOOK`.
+
+`install.sh` и `update.sh` автоматически генерируют `BACKUP_ENCRYPTION_KEY` в `.env` при первом запуске/обновлении. Храните ключ отдельно от копий дампов.
 
 ### Параметры `.env`
 
@@ -117,6 +122,11 @@ sudo systemctl stop tapiora.service
 | `BACKUP_CRON` | `0 3 * * *` | Расписание запуска (UTC) |
 | `BACKUP_KEEP` | `14` | Сколько дампов хранить |
 | `BACKUP_REMOTE` | пусто | Цель `rsync` (пусто — только локально) |
+| `BACKUP_ENCRYPTION_KEY` | генерируется | Пароль шифрования дампов (AES-256, `openssl`) |
+| `BACKUP_ALERT_WEBHOOK` | пусто | Webhook для уведомления о сбое backup (JSON POST) |
+| `BACKUP_DRILL` | `1` | Автоматический restore-drill после каждого backup |
+| `BACKUP_STALE_HOURS` | `26` | Порог устаревания backup для health-панели и `/metrics` |
+| `SENTRY_DSN` | пусто | Опциональная отправка 5xx-ошибок в Sentry store API |
 
 Для `rsync` по SSH положите приватный ключ и `known_hosts` в `/opt/tapiora/ssh` (каталог монтируется в `/root/.ssh` backup-контейнера только для чтения) и укажите в `.env`:
 
@@ -131,8 +141,9 @@ BACKUP_REMOTE=backup@nas.example:/srv/tapiora/
 Docker проверяет, что:
 
 - существует `/backups/last_success`;
-- есть дамп `tapiora_*.dump`, созданный не более 26 часов назад (`-mmin -1560`);
-- метка `last_success` обновлялась не более 26 часов назад.
+- есть дамп `tapiora_*.dump*` (включая `.dump.enc`), созданный не более 26 часов назад (`-mmin -1560`);
+- метка `last_success` обновлялась не более 26 часов назад;
+- метка `last_restore_drill` обновлялась не более 7 дней назад.
 
 Интервал проверки — 30 минут. Посмотреть статус:
 
@@ -166,13 +177,27 @@ cd /opt/tapiora
 sudo docker compose stop backend caddy
 ```
 
-2. Восстановите дамп в существующую БД `tapiora` (файл дампа передаётся в контейнер через stdin):
+2. Восстановите дамп в существующую БД `tapiora`. Для зашифрованного `.dump.enc` расшифруйте его ключом из `.env` (файл передаётся через stdin):
+
+```bash
+cd /opt/tapiora
+KEY="$(sudo sed -n 's/^BACKUP_ENCRYPTION_KEY=//p' .env | head -1)"
+sudo docker compose run --rm --no-deps -T -e BACKUP_ENCRYPTION_KEY="$KEY" --entrypoint sh backup -c \
+  'openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_ENCRYPTION_KEY' \
+  < data/backups/tapiora_20261227_030000.dump.enc \
+  | sudo docker compose exec -T postgres \
+      pg_restore -U tapiora -d tapiora --clean --if-exists --no-owner --no-privileges
+```
+
+Для незашифрованного `.dump`:
 
 ```bash
 sudo docker compose exec -T postgres \
   pg_restore -U tapiora -d tapiora --clean --if-exists --no-owner --no-privileges \
   < /opt/tapiora/data/backups/tapiora_20261227_030000.dump
 ```
+
+> Автоматический restore-drill при каждом backup уже проверяет восстановление в временную БД.
 
 3. Проверьте данные и запустите сервисы:
 
@@ -195,3 +220,12 @@ sudo docker compose exec -T postgres dropdb -U tapiora tapiora_restore_test
 ```
 
 После восстановления проверьте вход в веб-интерфейс и логи `tapiora-backend-1`.
+
+## Безопасность и наблюдаемость
+
+- Caddy добавляет security headers: CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, HSTS.
+- Мутации с session-cookie требуют заголовок `X-CSRF-Token` (synchronizer token сессии); SPA получает его в ответе login/`/api/v1/auth/me`. API-токены `Authorization: Bearer` не требуют CSRF.
+- Политика паролей настраивается в `/admin/settings`: top-1000/top-10k, минимальная длина, история, срок действия.
+- Активные сессии пользователя отображаются и отзываются в `/profile`.
+- `/admin/health` — health-дашборд (БД, backup, restore-drill, 5xx-ошибки, Sentry status). `/metrics` — Prometheus-метрики; `/api/v1/system/health` — JSON для дашборда. Request-id возвращается в `X-Request-Id` и пишется в JSON-логи.
+- В CI выполняются `cargo audit` и `npm audit`; Dependabot отслеживает Cargo/npm/Docker/GitHub Actions.

@@ -1,7 +1,7 @@
-import { api } from './api.js';
+import { api, setCsrfToken } from './api.js';
 import { setLanguage, ui } from './i18n.svelte.js';
 
-/** @typedef {{ id: string, email: string, full_name: string | null, role: 'admin' | 'readonly' | 'employee', employee_id?: string | null, theme: 'light' | 'dark' | 'system', language: 'ru' | 'en', dashboard_mode: 'minimal' | 'detailed' }} User */
+/** @typedef {{ id: string, email: string, full_name: string | null, role: 'admin' | 'readonly' | 'employee', employee_id?: string | null, theme: 'light' | 'dark' | 'system', language: 'ru' | 'en', dashboard_mode: 'minimal' | 'detailed', password_expired?: boolean, csrf_token?: string | null }} User */
 
 export const auth = $state(/** @type {{ user: User | null, loaded: boolean }} */ ({ user: null, loaded: false }));
 
@@ -36,6 +36,7 @@ export async function loadMe() {
 		setLanguage(payload.data.language);
 	} catch {
 		auth.user = null;
+		setCsrfToken('');
 	} finally {
 		auth.loaded = true;
 	}
@@ -62,6 +63,7 @@ export async function logout() {
 		await api('/api/v1/auth/logout', { method: 'POST' });
 	} finally {
 		auth.user = null;
+		setCsrfToken('');
 	}
 }
 

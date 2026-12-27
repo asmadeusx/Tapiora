@@ -56,6 +56,7 @@
 				<a class="nav-link" href="/admin/users">{t('nav_users')}</a>
 				<a class="nav-link" href="/admin/settings">{t('nav_settings')}</a>
 				<a class="nav-link" href="/admin/audit">{t('nav_audit')}</a>
+				<a class="nav-link" href="/admin/health">{t('nav_health')}</a>
 			{/if}
 			{#if !isEmployee}
 				<SearchPalette />
@@ -67,6 +68,13 @@
 		{/if}
 	</div>
 </header>
+
+{#if auth.user?.password_expired}
+	<div class="password-expired-banner" role="alert">
+		<span>{t('password_expired_banner')}</span>
+		<a class="button button-ghost" href="/profile">{t('nav_profile')}</a>
+	</div>
+{/if}
 
 <div id="main-content">{@render children()}</div>
 <Toasts />

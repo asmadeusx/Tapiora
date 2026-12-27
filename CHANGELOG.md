@@ -5,6 +5,25 @@
 
 ## [Unreleased]
 
+## [v1.2.0] - 2026-12-27
+
+### Added
+
+- **CSRF-защита**: synchronizer token для session-cookie мутаций (`X-CSRF-Token`), автоматическая ротация при смене пароля/сессии; API-токены Bearer не требуют CSRF.
+- **Security headers в Caddy**: CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, HSTS и скрытие `Server`.
+- **Политика паролей**: настройка top-1000/top-10k, минимальной длины, истории паролей и срока действия (с блокировкой защищённых API до смены истёкшего пароля).
+- **Активные сессии**: список сессий/устройств с IP, User-Agent, временем активности и отзывом одной или всех других сессий в профиле.
+- **Backup hardening**: шифрование AES-256 (`BACKUP_ENCRYPTION_KEY`), автоматический restore-drill после каждого backup, ротация, webhook-уведомления о сбое и отображение статуса в `/admin/health`.
+- **Наблюдаемость**: Prometheus `/metrics`, health-дашборд `/admin/health`, request-id в JSON-логах и заголовке `X-Request-Id`, агрегация 5xx-ошибок в БД и опциональная отправка в Sentry (`SENTRY_DSN`).
+- **CI/CD безопасность**: `cargo audit` и `npm audit` в CI, Dependabot для Cargo/npm/Docker/GitHub Actions, закрепление GitHub Actions по SHA и базовых Docker-образов по digest.
+- **Эксплуатация**: лимиты CPU/памяти и log rotation (`json-file`, 10MB×5) для всех контейнеров; обновлённая документация по backup/restore и безопасности.
+
+### Fixed
+
+- Панель уведомлений получила непрозрачный фон и корректное позиционирование в пределах окна, устранено наложение текста.
+- Выровнены отступы и сетки дашборда (карточки графиков без лишних margin, единые интервалы), верхняя навигация оптимизирована для FullHD/2K.
+
+
 ## [v1.1.0] - 2026-12-27
 
 ### Added

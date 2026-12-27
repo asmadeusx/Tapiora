@@ -85,5 +85,38 @@ pub async fn list_notifications(
         }));
     }
 
+    if user.role == "admin" {
+        let backup = super::system::backup_health(&state).await;
+        let stale = backup
+            .get("is_stale")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let drill_stale = backup
+            .get("drill_stale")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let error = backup
+            .get("last_error")
+            .and_then(Value::as_str)
+            .map(ToString::to_string);
+        if stale || drill_stale || error.is_some() {
+            let subtitle = if let Some(err) = error {
+                format!("Ошибка backup: {err}")
+            } else if stale {
+                "Нет свежего успешного backup".to_string()
+            } else {
+                "Давно не выполнялся restore-drill".to_string()
+            };
+            alerts.push(json!({
+                "key": "backup:status",
+                "type": "backup",
+                "severity": "warning",
+                "title": "Резервное копирование",
+                "subtitle": subtitle,
+                "link": "/admin/health",
+            }));
+        }
+    }
+
     Ok(Json(json!({ "data": alerts })))
 }

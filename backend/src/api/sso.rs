@@ -6,7 +6,7 @@ use axum::{
     Json,
     body::Body,
     extract::{Query, State},
-    http::{HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::Response,
 };
 use reqwest::Url;
@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use super::{
     ApiError, AppState,
-    auth::{create_session, random_token, session_cookie},
+    auth::{client_ip, create_session, random_token, session_cookie, user_agent},
 };
 use crate::domain::password::hash_password;
 
@@ -183,6 +183,7 @@ async fn oidc_redirect_with_cookie(
 
 pub async fn oidc_callback(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Query(query): Query<OidcCallbackQuery>,
 ) -> Result<Response, ApiError> {
     let Some(code) = query.code.filter(|value| !value.is_empty()) else {
@@ -310,7 +311,9 @@ pub async fn oidc_callback(
     )
     .await?;
 
-    let token = create_session(&state.pool, user_id)
+    let ip = client_ip(&headers);
+    let agent = user_agent(&headers);
+    let (token, _csrf_token) = create_session(&state.pool, user_id, Some(&ip), agent.as_deref())
         .await
         .map_err(ApiError::internal)?;
     sqlx::query(

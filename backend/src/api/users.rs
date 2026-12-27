@@ -11,6 +11,7 @@ use uuid::Uuid;
 use super::{
     ApiError, AppState,
     auth::{CurrentUser, is_unique_violation},
+    password_policy,
 };
 use crate::domain::password::{hash_password, validate_password};
 
@@ -136,7 +137,7 @@ pub async fn create_user(
     validate_role(&req.role)?;
     validate_employee_role(&req.role, req.employee_id)?;
     validate_employee(&state, req.employee_id).await?;
-    validate_password(&req.password).map_err(|msg| ApiError::bad_request("WEAK_PASSWORD", msg))?;
+    password_policy::validate_new_password(&state.pool, &req.password).await?;
 
     let hash = hash_async(req.password).await?;
     let id = Uuid::now_v7();
@@ -301,14 +302,21 @@ pub async fn reset_temp_password(
 
     let temp_password = generate_temp_password();
     let hash = hash_async(temp_password.clone()).await?;
-
-    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
-    sqlx::query("UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2")
-        .bind(&hash)
-        .bind(id)
-        .execute(&mut *tx)
+    let policy = password_policy::load_policy(&state.pool)
         .await
         .map_err(ApiError::internal)?;
+    let current_hash = password_policy::current_password_hash(&state.pool, id).await?;
+
+    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
+    password_policy::record_password_change(
+        &mut tx,
+        id,
+        current_hash.as_deref(),
+        &hash,
+        policy.history_count,
+    )
+    .await
+    .map_err(ApiError::internal)?;
     sqlx::query("DELETE FROM sessions WHERE user_id = $1")
         .bind(id)
         .execute(&mut *tx)

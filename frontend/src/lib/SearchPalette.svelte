@@ -78,7 +78,7 @@
 <svelte:window onkeydown={handleShortcut} />
 
 {#if auth.user && auth.user.role !== 'employee'}
-	<button class="search-trigger" type="button" onclick={() => (open = true)} title={t('search_title')}>
+	<button class="search-trigger button-ghost" type="button" onclick={() => (open = true)} title={t('search_title')}>
 		{t('search_short')} <span>Ctrl+K</span>
 	</button>
 {/if}

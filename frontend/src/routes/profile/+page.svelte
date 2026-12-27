@@ -1,9 +1,13 @@
 ﻿<script>
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api.js';
-	import { auth, updateProfile } from '$lib/auth.svelte.js';
+	import { auth, loadMe, updateProfile } from '$lib/auth.svelte.js';
+	import { confirmDialog } from '$lib/confirm.svelte.js';
+	import { formatDateTime } from '$lib/format.js';
 	import { setLanguage, t } from '$lib/i18n.svelte.js';
 	import { toast } from '$lib/toast.svelte.js';
+
+	/** @typedef {{ id: string, created_at: string, last_seen_at: string, expires_at: string, ip_address: string | null, user_agent: string | null, is_current: boolean }} SessionInfo */
 
 	let email = $state('');
 	let fullName = $state('');
@@ -19,6 +23,8 @@
 	let confirmPassword = $state('');
 	let passwordError = $state('');
 	let loading = $state(false);
+	let sessions = $state(/** @type {SessionInfo[]} */ ([]));
+	let sessionsLoading = $state(false);
 
 	$effect(() => {
 		if (auth.loaded && !auth.user) {
@@ -32,8 +38,48 @@
 			language = auth.user.language;
 			dashboardMode = auth.user.dashboard_mode ?? 'minimal';
 			initialized = true;
+			void loadSessions();
 		}
 	});
+
+	async function loadSessions() {
+		sessionsLoading = true;
+		try {
+			const payload = await api('/api/v1/auth/sessions');
+			sessions = payload.data ?? [];
+		} catch {
+			sessions = [];
+		} finally {
+			sessionsLoading = false;
+		}
+	}
+
+	/** @param {SessionInfo} session */
+	async function revokeSession(session) {
+		if (!(await confirmDialog(t('sessions_confirm_revoke')))) return;
+		try {
+			const payload = await api(`/api/v1/auth/sessions/${session.id}`, { method: 'DELETE' });
+			toast(t('sessions_revoked'));
+			if (payload.data?.revoked_current) {
+				await goto('/login', { replaceState: true });
+				return;
+			}
+			await loadSessions();
+		} catch (err) {
+			toast(err instanceof Error ? err.message : t('common_error'), 'error');
+		}
+	}
+
+	async function revokeOtherSessions() {
+		if (!(await confirmDialog(t('sessions_confirm_revoke_others')))) return;
+		try {
+			const payload = await api('/api/v1/auth/sessions/revoke-others', { method: 'POST' });
+			toast(`${t('sessions_revoked_others')}: ${payload.data?.revoked ?? 0}`);
+			await loadSessions();
+		} catch (err) {
+			toast(err instanceof Error ? err.message : t('common_error'), 'error');
+		}
+	}
 
 	/** @param {SubmitEvent} event */
 	async function saveProfile(event) {
@@ -75,6 +121,8 @@
 			newPassword = '';
 			confirmPassword = '';
 			toast(t('profile_password_changed'));
+			await loadMe();
+			await loadSessions();
 		} catch (err) {
 			passwordError = err instanceof Error ? err.message : t('common_error');
 		} finally {
@@ -143,6 +191,9 @@
 
 		<div class="card narrow">
 			<h2>{t('profile_change_password')}</h2>
+			{#if auth.user.password_expired}
+				<div class="alert alert-error">{t('password_expired_hint')}</div>
+			{/if}
 			{#if passwordError}
 				<div class="alert alert-error">{passwordError}</div>
 			{/if}
@@ -164,6 +215,40 @@
 					<button type="submit" disabled={loading}>{t('profile_change_password')}</button>
 				</div>
 			</form>
+		</div>
+		<div class="card narrow">
+			<div class="detail-head">
+				<h2>{t('sessions_title')}</h2>
+				<button class="button-ghost" type="button" onclick={revokeOtherSessions} disabled={sessions.length <= 1}>
+					{t('sessions_revoke_others')}
+				</button>
+			</div>
+			{#if sessionsLoading && sessions.length === 0}
+				<p class="muted">{t('common_loading')}</p>
+			{:else if sessions.length === 0}
+				<p class="muted">{t('sessions_empty')}</p>
+			{:else}
+				<div class="sessions-list">
+					{#each sessions as session (session.id)}
+						<div class={`session-item ${session.is_current ? 'current' : ''}`}>
+							<div class="session-main">
+								<strong>{session.ip_address || t('sessions_unknown_ip')}</strong>
+								{#if session.is_current}
+									<span class="type-badge">{t('sessions_current')}</span>
+								{/if}
+								<div class="muted session-agent">{session.user_agent || '—'}</div>
+							</div>
+							<div class="session-meta muted">
+								<span>{t('sessions_created')}: {formatDateTime(session.created_at)}</span>
+								<span>{t('sessions_last_seen')}: {formatDateTime(session.last_seen_at)}</span>
+							</div>
+							<button class="button-ghost" type="button" onclick={() => revokeSession(session)}>
+								{t('sessions_revoke')}
+							</button>
+						</div>
+					{/each}
+				</div>
+			{/if}
 		</div>
 	{:else}
 		<div class="card narrow"><p class="muted">{t('common_loading')}</p></div>

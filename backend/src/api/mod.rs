@@ -1,6 +1,11 @@
 use std::sync::Arc;
 
-use axum::{Router, extract::DefaultBodyLimit, routing::get, routing::patch, routing::post};
+use axum::{
+    Router,
+    extract::DefaultBodyLimit,
+    middleware::from_fn_with_state,
+    routing::{delete, get, patch, post},
+};
 use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 
@@ -21,13 +26,17 @@ mod inventory;
 mod licenses;
 mod location_attachments;
 mod locations;
+mod middleware;
 mod notifications;
+mod password_policy;
 mod qr;
 mod reports;
 mod search;
+mod sessions;
 mod settings;
 mod setup;
 mod sso;
+mod system;
 mod tokens;
 mod users;
 
@@ -51,9 +60,11 @@ impl AppState {
 }
 
 pub fn router(state: AppState) -> Router {
+    let middleware_state = state.clone();
     Router::new()
         .route("/healthz", get(health::healthz))
         .route("/readyz", get(health::readyz))
+        .route("/metrics", get(system::metrics_endpoint))
         .route("/api/setup/status", get(setup::status))
         .route("/api/setup/init", post(setup::init))
         .route("/api/v1/auth/login", post(auth::login))
@@ -71,6 +82,16 @@ pub fn router(state: AppState) -> Router {
             post(auth::reset_request),
         )
         .route("/api/v1/auth/password/reset", post(auth::reset_password))
+        .route("/api/v1/auth/sessions", get(sessions::list_sessions))
+        .route(
+            "/api/v1/auth/sessions/{id}",
+            delete(sessions::revoke_session),
+        )
+        .route(
+            "/api/v1/auth/sessions/revoke-others",
+            post(sessions::revoke_other_sessions),
+        )
+        .route("/api/v1/system/health", get(system::system_health))
         .route(
             "/api/v1/users",
             get(users::list_users).post(users::create_user),
@@ -229,6 +250,10 @@ pub fn router(state: AppState) -> Router {
         .fallback(not_found)
         .layer(DefaultBodyLimit::max(10 * 1024 * 1024))
         .layer(TraceLayer::new_for_http())
+        .layer(from_fn_with_state(
+            middleware_state,
+            middleware::request_context,
+        ))
         .with_state(state)
 }
 

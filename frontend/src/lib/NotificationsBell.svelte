@@ -10,6 +10,22 @@
 	let alerts = $state(/** @type {Alert[]} */ ([]));
 	let open = $state(false);
 	let readKeys = $state(/** @type {string[]} */ ([]));
+	let panelTop = $state(72);
+	let panelRight = $state(16);
+	/** @type {HTMLButtonElement | null} */
+	let buttonEl = $state(null);
+
+	function updatePosition() {
+		if (!buttonEl || typeof window === 'undefined') return;
+		const rect = buttonEl.getBoundingClientRect();
+		panelTop = Math.max(12, Math.round(rect.bottom + 10));
+		panelRight = Math.max(12, Math.round(window.innerWidth - rect.right));
+	}
+
+	/** @param {KeyboardEvent} event */
+	function handleKeydown(event) {
+		if (open && event.key === 'Escape') open = false;
+	}
 
 	const isAvailable = $derived(auth.user && auth.user.role !== 'employee');
 	const unread = $derived(alerts.filter((alert) => !readKeys.includes(alert.key)));
@@ -43,6 +59,7 @@
 	function toggle() {
 		open = !open;
 		if (open) {
+			updatePosition();
 			loadRead();
 			void loadAlerts();
 		}
@@ -64,16 +81,28 @@
 	}
 </script>
 
+<svelte:window onkeydown={handleKeydown} onresize={updatePosition} />
+
 {#if isAvailable}
 	<div class="notif-wrap">
-		<button class="notif-button" type="button" aria-label={t('notifications_title')} onclick={toggle}>
-			<span aria-hidden="true">◉</span>
+		<button
+			bind:this={buttonEl}
+			class="notif-button button-ghost"
+			type="button"
+			aria-label={t('notifications_title')}
+			aria-expanded={open}
+			onclick={toggle}
+		>
+			<svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+				<path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+				<path d="M10 21h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+			</svg>
 			{#if unread.length > 0}
 				<span class="notif-badge">{unread.length}</span>
 			{/if}
 		</button>
 		{#if open}
-			<div class="notif-panel glass">
+			<div class="notif-panel glass" style={`top: ${panelTop}px; right: ${panelRight}px;`}>
 				<div class="notif-head">
 					<strong>{t('notifications_title')}</strong>
 					<button class="button-ghost notif-read-all" type="button" onclick={markAllRead}>
