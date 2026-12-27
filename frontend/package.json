@@ -21,7 +21,7 @@
     "@sveltejs/vite-plugin-svelte": "^5.0.3",
     "svelte": "^5.16.0",
     "svelte-check": "^4.1.1",
-    "typescript": "^5.7.3",
+    "typescript": "^7.1.2",
     "vite": "^6.0.7",
     "vitest": "^5.1.2"
   }
