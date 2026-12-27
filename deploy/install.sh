@@ -7,7 +7,7 @@ INSTALL_DIR="${TAPIORA_INSTALL_DIR:-/opt/tapiora}"
 STATE_FILE="$INSTALL_DIR/.install-state.json"
 ENV_FILE="$INSTALL_DIR/.env"
 
-TAG="${TAPIORA_VERSION:-v0.12.1}"
+TAG="${TAPIORA_VERSION:-v0.12.2}"
 BASE_URL=""
 TLS_MODE="internal"
 ASSUME_YES=0
@@ -23,7 +23,7 @@ Usage: install.sh [options]
 Options:
   --yes, -y                 Non-interactive mode (use defaults)
   --base-url=<url>          Public base URL (e.g. https://tapiora.office)
-  --version=<tag>           Tapiora release tag (default: v0.12.1)
+  --version=<tag>           Tapiora release tag (default: v0.12.2)
   --tls=internal|off        TLS mode: internal CA (default) or off
   --help, -h                Show this help
 EOF
@@ -252,13 +252,14 @@ step3_secrets() {
         log ".env already exists — keeping existing secrets"
         as_root chmod 600 "$ENV_FILE"
     else
-        local host_part site_addr password
+        local host_part host_name site_addr password
         host_part="${BASE_URL#*://}"
         host_part="${host_part%%/*}"
+        host_name="${host_part%%:*}"
         if [[ "$TLS_MODE" == "off" ]]; then
-            site_addr="http://${host_part}"
+            site_addr="http://${host_name}"
         else
-            site_addr="${host_part}"
+            site_addr="${host_name}"
         fi
         password="$(generate_secret)"
         [[ -n "$password" ]] || die "Failed to generate POSTGRES_PASSWORD"
@@ -269,7 +270,7 @@ step3_secrets() {
             printf 'POSTGRES_PASSWORD=%s\n' "$password"
             printf 'PUBLIC_BASE_URL=%s\n' "$BASE_URL"
             printf 'SITE_ADDR=%s\n' "$site_addr"
-            printf 'DEFAULT_SNI=%s\n' "$host_part"
+            printf 'DEFAULT_SNI=%s\n' "$host_name"
             printf 'BACKUP_CRON="0 3 * * *"\n'
             printf 'BACKUP_KEEP=14\n'
             printf 'BACKUP_REMOTE=\n'

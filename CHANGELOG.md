@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+## [v0.12.2] - 2026-12-27
+
+### Fixed
+
+- `install.sh`: при `--base-url` с портом (например `https://host:40004`) `SITE_ADDR`/`DEFAULT_SNI` используют только host без порта, а `PUBLIC_BASE_URL` сохраняет порт.
+- Дашборд: выравнивание плиток/KPI (убраны лишние margin в сетках), равные высоты и симметричные сетки, информационные KPI темнее, кликабельные плитки светлее, мобильная сетка 2 колонки.
+
 ## [v0.12.1] - 2026-12-27
 
 ### Fixed
@@ -153,6 +160,7 @@
 - GitHub Actions: CI, release (multi-arch backend image + frontend bundle), GitHub Pages.
 - `scripts/bump-version.ps1`, лендинг-заглушка, README, SECURITY, CHANGELOG.
 
+[v0.12.2]: https://github.com/asmadeusx/tapiora/compare/v0.12.1...v0.12.2
 [v0.12.1]: https://github.com/asmadeusx/tapiora/compare/v0.12.0...v0.12.1
 [v0.12.0]: https://github.com/asmadeusx/tapiora/compare/v0.11.0...v0.12.0
 [v0.11.0]: https://github.com/asmadeusx/tapiora/compare/v0.10.0...v0.11.0
