@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+## [v0.7.1] - 2026-12-27
+
+### Added
+
+- Каскадные фильтры: при выборе локации список сотрудников и отделов сужается до её поддерева (страницы «Активы» и «Отчёты»).
+- Выбор отдельных строк отчёта флажками и экспорт XLSX только выбранных позиций (`short_code` в запросе экспорта).
+- Улучшены отступы, таблица и поле CSV-файла на странице отчётов.
+
 ## [v0.7.0] - 2026-12-27
 
 ### Added
@@ -89,6 +97,7 @@
 - GitHub Actions: CI, release (multi-arch backend image + frontend bundle), GitHub Pages.
 - `scripts/bump-version.ps1`, лендинг-заглушка, README, SECURITY, CHANGELOG.
 
+[v0.7.1]: https://github.com/asmadeusx/tapiora/compare/v0.7.0...v0.7.1
 [v0.7.0]: https://github.com/asmadeusx/tapiora/compare/v0.6.0...v0.7.0
 [v0.6.0]: https://github.com/asmadeusx/tapiora/compare/v0.5.0...v0.6.0
 [v0.5.0]: https://github.com/asmadeusx/tapiora/compare/v0.4.0...v0.5.0

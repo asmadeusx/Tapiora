@@ -4,9 +4,11 @@
 	import { auth } from '$lib/auth.svelte.js';
 	import { formatDate } from '$lib/format.js';
 	import { t } from '$lib/i18n.svelte.js';
+	import { descendantIds } from '$lib/locations.js';
 
 	/** @typedef {{ id: string, name: string, type: string, is_active: boolean, children: LocationNode[] }} LocationNode */
 	/** @typedef {{ id: string, name: string }} Option */
+	/** @typedef {{ id: string, name: string, department_id: string | null }} EmployeeOption */
 	/** @typedef {{ id: string, name: string, depth: number }} LocationOption */
 	/** @typedef {{ dry_run: boolean, total: number, ok: number, errors: number, rows: { line: number, status: string, name?: string, message: string }[] }} ImportResult */
 
@@ -59,8 +61,10 @@
 	let error = $state('');
 
 	let locations = $state(/** @type {LocationOption[]} */ ([]));
-	let employees = $state(/** @type {Option[]} */ ([]));
+	let locationsTree = $state(/** @type {LocationNode[]} */ ([]));
+	let employees = $state(/** @type {EmployeeOption[]} */ ([]));
 	let departments = $state(/** @type {Option[]} */ ([]));
+	let selectedCodes = $state(/** @type {string[]} */ ([]));
 
 	let query = $state('');
 	let locationId = $state('');
@@ -75,6 +79,20 @@
 	let importLoading = $state(false);
 
 	const isAdmin = $derived(auth.user?.role === 'admin');
+	const selectedLocationScope = $derived(descendantIds(locationsTree, locationId));
+	const filteredEmployees = $derived(
+		employees.filter(
+			(emp) =>
+				!selectedLocationScope ||
+				(emp.department_id !== null && selectedLocationScope.has(emp.department_id))
+		)
+	);
+	const filteredDepartments = $derived(
+		departments.filter((dept) => !selectedLocationScope || selectedLocationScope.has(dept.id))
+	);
+	const allSelected = $derived(
+		rows.length > 0 && selectedCodes.length === rows.length
+	);
 
 	const exportUrl = $derived.by(() => {
 		const params = new URLSearchParams();
@@ -84,6 +102,7 @@
 		if (employeeId && activeReport === 'what-who') params.set('employee_id', employeeId);
 		if (departmentId && activeReport === 'what-who') params.set('department_id', departmentId);
 		if (activeReport === 'warranty') params.set('days', String(days));
+		if (selectedCodes.length > 0) params.set('short_code', selectedCodes.join(','));
 		return `/api/v1/reports/export.xlsx?${params.toString()}`;
 	});
 
@@ -117,7 +136,14 @@
 			};
 			walk(tree.data, 0);
 			locations = flat;
-			employees = emp.data.map((/** @type {any} */ e) => ({ id: e.id, name: e.full_name }));
+			locationsTree = tree.data;
+			employees = emp.data
+				.filter((/** @type {any} */ e) => e.is_active)
+				.map((/** @type {any} */ e) => ({
+					id: e.id,
+					name: e.full_name,
+					department_id: e.department_id ?? null
+				}));
 			departments = dept.data.map((/** @type {any} */ d) => ({ id: d.id, name: d.name }));
 		} catch {
 			// options are optional
@@ -138,6 +164,7 @@
 			const payload = await api(`/api/v1/reports/${activeReport}?${params.toString()}`);
 			rows = payload.data;
 			total = payload.meta.total;
+			selectedCodes = [];
 		} catch (err) {
 			error = err instanceof Error ? err.message : t('common_error');
 		} finally {
@@ -155,6 +182,43 @@
 	async function selectReport(report) {
 		activeReport = report;
 		await loadReport();
+	}
+
+	async function onLocationChange() {
+		const scope = descendantIds(locationsTree, locationId);
+		if (
+			employeeId &&
+			!employees.some(
+				(emp) =>
+					emp.id === employeeId &&
+					(!scope || (emp.department_id !== null && scope.has(emp.department_id)))
+			)
+		) {
+			employeeId = '';
+		}
+		if (departmentId && !departments.some((dept) => dept.id === departmentId && (!scope || scope.has(dept.id)))) {
+			departmentId = '';
+		}
+		await applyFilters();
+	}
+
+	/** @param {string} code */
+	function toggleCode(code) {
+		if (selectedCodes.includes(code)) {
+			selectedCodes = selectedCodes.filter((item) => item !== code);
+		} else {
+			selectedCodes = [...selectedCodes, code];
+		}
+	}
+
+	function toggleAll() {
+		if (allSelected) {
+			selectedCodes = [];
+		} else {
+			selectedCodes = rows
+				.map((row) => String(row.short_code ?? ''))
+				.filter((code) => code !== '');
+		}
 	}
 
 	/** @param {string} report */
@@ -258,7 +322,7 @@
 			</label>
 			<label>
 				{t('assets_location')}
-				<select bind:value={locationId} onchange={applyFilters}>
+				<select bind:value={locationId} onchange={onLocationChange}>
 					<option value="">{t('assets_all_locations')}</option>
 					{#each locations as loc (loc.id)}
 						<option value={loc.id}>{'— '.repeat(loc.depth)}{loc.name}</option>
@@ -270,7 +334,7 @@
 					{t('assets_employee')}
 					<select bind:value={employeeId} onchange={applyFilters}>
 						<option value="">{t('assets_all_employees')}</option>
-						{#each employees as emp (emp.id)}
+						{#each filteredEmployees as emp (emp.id)}
 							<option value={emp.id}>{emp.name}</option>
 						{/each}
 					</select>
@@ -279,7 +343,7 @@
 					{t('assets_department')}
 					<select bind:value={departmentId} onchange={applyFilters}>
 						<option value="">{t('assets_all_departments')}</option>
-						{#each departments as dept (dept.id)}
+						{#each filteredDepartments as dept (dept.id)}
 							<option value={dept.id}>{dept.name}</option>
 						{/each}
 					</select>
@@ -297,7 +361,11 @@
 			{/if}
 			<div class="actions filter-actions">
 				<button type="submit">{t('assets_search')}</button>
-				<a class="button" href={exportUrl} download>{t('reports_export')}</a>
+				<a class="button" href={exportUrl} download>
+					{selectedCodes.length > 0
+						? `${t('reports_export')} (${selectedCodes.length})`
+						: t('reports_export')}
+				</a>
 			</div>
 		</form>
 
@@ -305,7 +373,12 @@
 			<div class="alert alert-error">{error}</div>
 		{/if}
 
-		<p class="muted">{t('reports_total')}: {total}</p>
+		<p class="muted">
+			{t('reports_total')}: {total}
+			{#if selectedCodes.length > 0}
+				· {t('reports_selected')}: {selectedCodes.length}
+			{/if}
+		</p>
 
 		{#if loading}
 			<p class="muted">{t('common_loading')}</p>
@@ -316,6 +389,14 @@
 				<table class="assets-table reports-table">
 					<thead>
 						<tr>
+							<th class="check-cell">
+								<input
+									type="checkbox"
+									checked={allSelected}
+									onchange={toggleAll}
+									aria-label={t('reports_selected')}
+								/>
+							</th>
 							{#each COLUMNS[/** @type {keyof typeof COLUMNS} */ (activeReport)] as column}
 								<th>{t(/** @type {any} */ (column[1]))}</th>
 							{/each}
@@ -324,6 +405,14 @@
 					<tbody>
 						{#each rows as row, index (index)}
 							<tr>
+								<td class="check-cell">
+									<input
+										type="checkbox"
+										checked={selectedCodes.includes(String(row.short_code ?? ''))}
+										onchange={() => toggleCode(String(row.short_code ?? ''))}
+										aria-label={String(row.short_code ?? '')}
+									/>
+								</td>
 								{#each COLUMNS[/** @type {keyof typeof COLUMNS} */ (activeReport)] as column}
 									<td>
 										{#if column[0] === 'short_code'}

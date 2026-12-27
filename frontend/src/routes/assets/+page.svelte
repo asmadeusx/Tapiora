@@ -4,16 +4,18 @@
 	import { auth } from '$lib/auth.svelte.js';
 	import { ASSET_STATUSES, ASSET_TYPES, formatDate } from '$lib/format.js';
 	import { t } from '$lib/i18n.svelte.js';
+	import { descendantIds } from '$lib/locations.js';
 
 	/**
 	 * @typedef {{ id: string, short_code: string, inventory_number: string | null, serial_number: string | null, name: string, type: string, manufacturer: string | null, model: string | null, status: string, location_id: string, location_name: string, employee_id: string | null, employee_name: string | null, department_id: string | null, department_name: string | null, purchase_date: string | null, warranty_until: string | null, cost: number | null, cost_currency: string, notes: string | null, updated_at: string }} Asset
 	 * @typedef {{ id: string, name: string }} Option
+	 * @typedef {{ id: string, name: string, department_id: string | null }} EmployeeOption
 	 * @typedef {{ id: string, type: string, name: string, is_active: boolean, children: LocationNode[] }} LocationNode
 	 */
 
 	let assets = $state(/** @type {Asset[]} */ ([]));
 	let meta = $state({ page: 1, per_page: 50, total: 0 });
-	let employees = $state(/** @type {Option[]} */ ([]));
+	let employees = $state(/** @type {EmployeeOption[]} */ ([]));
 	let departments = $state(/** @type {Option[]} */ ([]));
 	let locationsTree = $state(/** @type {LocationNode[]} */ ([]));
 	let loading = $state(false);
@@ -58,6 +60,17 @@
 	const isAdmin = $derived(auth.user?.role === 'admin');
 	const editingAsset = $derived(
 		editingId ? (assets.find((asset) => asset.id === editingId) ?? null) : null
+	);
+	const selectedLocationScope = $derived(descendantIds(locationsTree, locationFilter));
+	const filteredEmployees = $derived(
+		employees.filter(
+			(emp) =>
+				!selectedLocationScope ||
+				(emp.department_id !== null && selectedLocationScope.has(emp.department_id))
+		)
+	);
+	const filteredDepartments = $derived(
+		departments.filter((dept) => !selectedLocationScope || selectedLocationScope.has(dept.id))
 	);
 
 	const locationOptions = $derived.by(() => {
@@ -114,7 +127,11 @@
 			]);
 			employees = emp.data
 				.filter((/** @type {any} */ e) => e.is_active)
-				.map((/** @type {any} */ e) => ({ id: e.id, name: e.full_name }));
+				.map((/** @type {any} */ e) => ({
+					id: e.id,
+					name: e.full_name,
+					department_id: e.department_id ?? null
+				}));
 			departments = dept.data.map((/** @type {any} */ d) => ({ id: d.id, name: d.name }));
 			locationsTree = tree.data;
 		} catch {
@@ -160,6 +177,27 @@
 		appliedQuery = query.trim();
 		pageNum = 1;
 		await loadAssets();
+	}
+
+	async function onLocationFilterChange() {
+		const scope = descendantIds(locationsTree, locationFilter);
+		if (
+			employeeFilter &&
+			!employees.some(
+				(emp) =>
+					emp.id === employeeFilter &&
+					(!scope || (emp.department_id !== null && scope.has(emp.department_id)))
+			)
+		) {
+			employeeFilter = '';
+		}
+		if (
+			departmentFilter &&
+			!departments.some((dept) => dept.id === departmentFilter && (!scope || scope.has(dept.id)))
+		) {
+			departmentFilter = '';
+		}
+		await applyFilters();
 	}
 
 	async function resetFilters() {
@@ -361,7 +399,7 @@
 			</label>
 			<label>
 				{t('assets_location')}
-				<select bind:value={locationFilter} onchange={applyFilters}>
+				<select bind:value={locationFilter} onchange={onLocationFilterChange}>
 					<option value="">{t('assets_all_locations')}</option>
 					{#each locationOptions as loc (loc.id)}
 						<option value={loc.id}>{'— '.repeat(loc.depth)}{loc.name}</option>
@@ -372,7 +410,7 @@
 				{t('assets_employee')}
 				<select bind:value={employeeFilter} onchange={applyFilters}>
 					<option value="">{t('assets_all_employees')}</option>
-					{#each employees as emp (emp.id)}
+					{#each filteredEmployees as emp (emp.id)}
 						<option value={emp.id}>{emp.name}</option>
 					{/each}
 				</select>
@@ -381,7 +419,7 @@
 				{t('assets_department')}
 				<select bind:value={departmentFilter} onchange={applyFilters}>
 					<option value="">{t('assets_all_departments')}</option>
-					{#each departments as dept (dept.id)}
+					{#each filteredDepartments as dept (dept.id)}
 						<option value={dept.id}>{dept.name}</option>
 					{/each}
 				</select>

@@ -298,7 +298,8 @@ const dictionaries = {
 		reports_errors: 'Ошибок',
 		reports_dry_run_result: 'Результат проверки (dry-run)',
 		reports_import_result: 'Результат импорта',
-		reports_file_required: 'Выберите CSV-файл'
+		reports_file_required: 'Выберите CSV-файл',
+		reports_selected: 'Выбрано'
 	},
 	en: {
 		app_name: 'Tapiora',
@@ -599,7 +600,8 @@ const dictionaries = {
 		reports_errors: 'Errors',
 		reports_dry_run_result: 'Dry-run result',
 		reports_import_result: 'Import result',
-		reports_file_required: 'Choose a CSV file'
+		reports_file_required: 'Choose a CSV file',
+		reports_selected: 'Selected'
 	}
 };
 

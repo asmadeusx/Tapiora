@@ -37,6 +37,7 @@ pub struct ExportParams {
     employee_id: Option<Uuid>,
     department_id: Option<Uuid>,
     days: Option<i32>,
+    short_code: Option<String>,
 }
 
 fn pattern_from(q: &Option<String>) -> Option<String> {
@@ -310,7 +311,21 @@ pub async fn export_xlsx(
         department_id: params.department_id,
         days: params.days,
     };
-    let rows = fetch_rows(&state, kind, &report_params).await?;
+    let mut rows = fetch_rows(&state, kind, &report_params).await?;
+    if let Some(selected) = params.short_code.as_deref() {
+        let selected: std::collections::HashSet<&str> = selected
+            .split(',')
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .collect();
+        if !selected.is_empty() {
+            rows.retain(|row| {
+                row.get("short_code")
+                    .and_then(Value::as_str)
+                    .is_some_and(|code| selected.contains(code))
+            });
+        }
+    }
     let columns = report_columns(kind);
 
     let mut workbook = Workbook::new();
