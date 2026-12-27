@@ -99,6 +99,8 @@ log "Pulling backend image"
 compose pull backend
 log "Recreating containers"
 compose up -d
+# Static files are replaced via rename, so Caddy's /srv bind mount must be recreated.
+compose up -d --force-recreate caddy
 
 log "Waiting for backend health"
 for ((i = 1; i <= 30; i++)); do
