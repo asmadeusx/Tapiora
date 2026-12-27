@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+## [v0.7.0] - 2026-12-27
+
+### Added
+
+- Отчёты `/api/v1/reports/what-who`, `/what-departments`, `/warranty` (30/60/90 дней) с фильтрами и поиском.
+- Экспорт отчётов в XLSX с учётом текущих фильтров (`/api/v1/reports/export.xlsx`).
+- CSV-импорт активов и локаций: dry-run, построчный отчёт (успех/ошибка), автоматическая генерация `short_code` и инвентарных номеров при импорте.
+- Страница «Отчёты и импорт»: вкладки отчётов, фильтры, экспорт XLSX, загрузка CSV и таблица результатов.
+
 ## [v0.6.0] - 2026-12-27
 
 ### Added
@@ -80,6 +89,7 @@
 - GitHub Actions: CI, release (multi-arch backend image + frontend bundle), GitHub Pages.
 - `scripts/bump-version.ps1`, лендинг-заглушка, README, SECURITY, CHANGELOG.
 
+[v0.7.0]: https://github.com/asmadeusx/tapiora/compare/v0.6.0...v0.7.0
 [v0.6.0]: https://github.com/asmadeusx/tapiora/compare/v0.5.0...v0.6.0
 [v0.5.0]: https://github.com/asmadeusx/tapiora/compare/v0.4.0...v0.5.0
 [v0.4.0]: https://github.com/asmadeusx/tapiora/compare/v0.3.0...v0.4.0

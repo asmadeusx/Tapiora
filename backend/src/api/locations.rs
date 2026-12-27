@@ -25,7 +25,7 @@ const LOCATION_TYPES: [&str; 10] = [
     "repair",
 ];
 
-fn validate_location_type(kind: &str) -> Result<(), ApiError> {
+pub(super) fn validate_location_type(kind: &str) -> Result<(), ApiError> {
     if LOCATION_TYPES.contains(&kind) {
         Ok(())
     } else {
@@ -286,7 +286,7 @@ async fn validate_no_cycle(
     Ok(())
 }
 
-async fn validate_legal_entity_rule(
+pub(super) async fn validate_legal_entity_rule(
     state: &AppState,
     location_id: Option<Uuid>,
     parent_id: Option<Uuid>,

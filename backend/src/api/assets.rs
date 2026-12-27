@@ -235,17 +235,17 @@ where
     Option::<T>::deserialize(deserializer).map(Some)
 }
 
-fn normalize_optional(value: Option<String>) -> Option<String> {
+pub(super) fn normalize_optional(value: Option<String>) -> Option<String> {
     value
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
 }
 
-fn normalize_inventory(value: Option<String>) -> Option<String> {
+pub(super) fn normalize_inventory(value: Option<String>) -> Option<String> {
     normalize_optional(value).map(|value| value.trim_start_matches('#').to_string())
 }
 
-fn validate_asset_type(value: &str) -> Result<(), ApiError> {
+pub(super) fn validate_asset_type(value: &str) -> Result<(), ApiError> {
     if ASSET_TYPES.contains(&value) {
         Ok(())
     } else {
@@ -253,7 +253,7 @@ fn validate_asset_type(value: &str) -> Result<(), ApiError> {
     }
 }
 
-fn validate_asset_status(value: &str) -> Result<(), ApiError> {
+pub(super) fn validate_asset_status(value: &str) -> Result<(), ApiError> {
     if ASSET_STATUSES.contains(&value) {
         Ok(())
     } else {
@@ -261,7 +261,10 @@ fn validate_asset_status(value: &str) -> Result<(), ApiError> {
     }
 }
 
-fn parse_date(value: Option<String>, field: &str) -> Result<Option<NaiveDate>, ApiError> {
+pub(super) fn parse_date(
+    value: Option<String>,
+    field: &str,
+) -> Result<Option<NaiveDate>, ApiError> {
     let Some(value) = normalize_optional(value) else {
         return Ok(None);
     };
@@ -270,7 +273,7 @@ fn parse_date(value: Option<String>, field: &str) -> Result<Option<NaiveDate>, A
         .map_err(|_| ApiError::validation(format!("{field}: invalid date, expected YYYY-MM-DD")))
 }
 
-fn parse_cost(value: Option<f64>) -> Result<Option<String>, ApiError> {
+pub(super) fn parse_cost(value: Option<f64>) -> Result<Option<String>, ApiError> {
     match value {
         None => Ok(None),
         Some(cost) => {
@@ -358,7 +361,9 @@ async fn next_sequence(tx: &mut Transaction<'_, Postgres>, key: &str) -> Result<
     Ok(current)
 }
 
-async fn generate_short_code(tx: &mut Transaction<'_, Postgres>) -> Result<String, sqlx::Error> {
+pub(super) async fn generate_short_code(
+    tx: &mut Transaction<'_, Postgres>,
+) -> Result<String, sqlx::Error> {
     loop {
         let seq = next_sequence(tx, "short_code_next_seq").await?;
         let candidate = format!("A-{seq:06}");
@@ -404,7 +409,7 @@ async fn setting_value(
         .await
 }
 
-async fn generate_inventory_number(
+pub(super) async fn generate_inventory_number(
     tx: &mut Transaction<'_, Postgres>,
     location_id: Uuid,
 ) -> Result<String, ApiError> {

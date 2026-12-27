@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use axum::{Router, routing::get, routing::patch, routing::post};
+use axum::{Router, extract::DefaultBodyLimit, routing::get, routing::patch, routing::post};
 use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 
@@ -12,7 +12,9 @@ mod auth;
 mod employees;
 mod error;
 mod health;
+mod import;
 mod locations;
+mod reports;
 mod setup;
 mod users;
 
@@ -120,6 +122,15 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/assets/{id}/actions/move",
             post(asset_actions::move_asset),
         )
+        .route("/api/v1/reports/what-who", get(reports::what_who))
+        .route(
+            "/api/v1/reports/what-departments",
+            get(reports::what_departments),
+        )
+        .route("/api/v1/reports/warranty", get(reports::warranty))
+        .route("/api/v1/reports/export.xlsx", get(reports::export_xlsx))
+        .route("/api/v1/import/assets", post(import::import_assets))
+        .route("/api/v1/import/locations", post(import::import_locations))
         .route(
             "/api/v1/locations",
             get(locations::list_locations).post(locations::create_location),
@@ -136,6 +147,7 @@ pub fn router(state: AppState) -> Router {
             post(locations::move_location),
         )
         .fallback(not_found)
+        .layer(DefaultBodyLimit::max(10 * 1024 * 1024))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
