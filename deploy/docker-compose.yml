@@ -18,7 +18,7 @@ services:
       start_period: 10s
 
   backend:
-    image: ghcr.io/asmadeusx/tapiora-backend:${VERSION:-v1.0.0}
+    image: ghcr.io/asmadeusx/tapiora-backend:${VERSION:-v1.1.0}
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://tapiora:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/tapiora
@@ -26,6 +26,9 @@ services:
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://tapiora.office}
       RUST_LOG: ${RUST_LOG:-info,sqlx=warn}
       LOG_FORMAT: ${LOG_FORMAT:-json}
+      ATTACHMENTS_DIR: /data/attachments
+    volumes:
+      - /opt/tapiora/data/attachments:/data/attachments
     depends_on:
       postgres:
         condition: service_healthy

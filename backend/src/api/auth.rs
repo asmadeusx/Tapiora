@@ -132,42 +132,69 @@ impl FromRequestParts<AppState> for CurrentUser {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let token =
-            extract_cookie(&parts.headers, SESSION_COOKIE).ok_or_else(ApiError::unauthorized)?;
-        let token_hash = hash_token(&token);
-
-        let row = sqlx::query(
-            "SELECT s.id AS session_id, u.id, u.email, u.full_name, u.role, u.theme,
-                    u.language, u.dashboard_mode, u.employee_id,
-                    e.department_id AS employee_department_id, u.is_active
-             FROM sessions s
-             JOIN users u ON u.id = s.user_id
-             LEFT JOIN employees e ON e.id = u.employee_id
-             WHERE s.token_hash = $1 AND s.expires_at > now()",
-        )
-        .bind(&token_hash)
-        .fetch_optional(&state.pool)
-        .await
-        .map_err(ApiError::internal)?
-        .ok_or_else(ApiError::unauthorized)?;
+        let session_token = extract_cookie(&parts.headers, SESSION_COOKIE);
+        let bearer = bearer_token(&parts.headers);
+        let (row, session_id) = if let Some(token) = bearer {
+            let token_hash = hash_token(&token);
+            let row = sqlx::query(
+                "SELECT u.id, u.email, u.full_name, u.role, u.theme,
+                        u.language, u.dashboard_mode, u.employee_id,
+                        e.department_id AS employee_department_id, u.is_active
+                 FROM api_tokens t
+                 JOIN users u ON u.id = t.user_id
+                 LEFT JOIN employees e ON e.id = u.employee_id
+                 WHERE t.token_hash = $1 AND t.revoked_at IS NULL",
+            )
+            .bind(&token_hash)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(ApiError::internal)?
+            .ok_or_else(ApiError::unauthorized)?;
+            sqlx::query("UPDATE api_tokens SET last_used_at = now() WHERE token_hash = $1")
+                .bind(&token_hash)
+                .execute(&state.pool)
+                .await
+                .map_err(ApiError::internal)?;
+            (row, None)
+        } else if let Some(token) = session_token {
+            let token_hash = hash_token(&token);
+            let row = sqlx::query(
+                "SELECT s.id AS session_id, u.id, u.email, u.full_name, u.role, u.theme,
+                        u.language, u.dashboard_mode, u.employee_id,
+                        e.department_id AS employee_department_id, u.is_active
+                 FROM sessions s
+                 JOIN users u ON u.id = s.user_id
+                 LEFT JOIN employees e ON e.id = u.employee_id
+                 WHERE s.token_hash = $1 AND s.expires_at > now()",
+            )
+            .bind(&token_hash)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(ApiError::internal)?
+            .ok_or_else(ApiError::unauthorized)?;
+            let session_id: Uuid = row.try_get("session_id").map_err(ApiError::internal)?;
+            (row, Some(session_id))
+        } else {
+            return Err(ApiError::unauthorized());
+        };
 
         let is_active: bool = row.try_get("is_active").map_err(ApiError::internal)?;
         if !is_active {
             return Err(ApiError::unauthorized());
         }
 
-        let session_id: Uuid = row.try_get("session_id").map_err(ApiError::internal)?;
-
-        sqlx::query(
-            "UPDATE sessions
-             SET expires_at = now() + make_interval(days => $2), last_seen_at = now()
-             WHERE id = $1",
-        )
-        .bind(session_id)
-        .bind(SESSION_TTL_DAYS as i32)
-        .execute(&state.pool)
-        .await
-        .map_err(ApiError::internal)?;
+        if let Some(session_id) = session_id {
+            sqlx::query(
+                "UPDATE sessions
+                 SET expires_at = now() + make_interval(days => $2), last_seen_at = now()
+                 WHERE id = $1",
+            )
+            .bind(session_id)
+            .bind(SESSION_TTL_DAYS as i32)
+            .execute(&state.pool)
+            .await
+            .map_err(ApiError::internal)?;
+        }
 
         Ok(Self {
             id: row.try_get("id").map_err(ApiError::internal)?,
@@ -182,6 +209,16 @@ impl FromRequestParts<AppState> for CurrentUser {
                 .try_get("employee_department_id")
                 .map_err(ApiError::internal)?,
         })
+    }
+}
+
+fn bearer_token(headers: &HeaderMap) -> Option<String> {
+    let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?.trim();
+    let token = value.strip_prefix("Bearer ")?.trim();
+    if token.is_empty() {
+        None
+    } else {
+        Some(token.to_string())
     }
 }
 
@@ -228,7 +265,7 @@ fn client_ip(headers: &HeaderMap) -> String {
         .to_string()
 }
 
-fn session_cookie(token: &str, secure: bool) -> String {
+pub(super) fn session_cookie(token: &str, secure: bool) -> String {
     let max_age = SESSION_TTL_DAYS * 24 * 60 * 60;
     cookie_header(token, max_age, secure)
 }
@@ -261,7 +298,7 @@ fn data_response(body: Value, cookie: Option<String>) -> Response {
     }
 }
 
-async fn create_session(pool: &PgPool, user_id: Uuid) -> Result<String, sqlx::Error> {
+pub(super) async fn create_session(pool: &PgPool, user_id: Uuid) -> Result<String, sqlx::Error> {
     let token = random_token();
     let token_hash = hash_token(&token);
     sqlx::query(
@@ -322,7 +359,7 @@ pub async fn login(
     }
 
     let email = req.email.trim().to_lowercase();
-    let row = sqlx::query(
+    let mut row = sqlx::query(
         "SELECT id, email, full_name, role, theme, language, dashboard_mode, employee_id,
                 password_hash, is_active
          FROM users WHERE lower(email) = $1",
@@ -341,19 +378,37 @@ pub async fn login(
         )
     };
 
-    let Some(row) = row else {
+    let mut authenticated = false;
+    if let Some(existing) = &row {
+        let is_active: bool = existing.try_get("is_active").map_err(ApiError::internal)?;
+        if is_active {
+            let password_hash: String = existing
+                .try_get("password_hash")
+                .map_err(ApiError::internal)?;
+            authenticated = verify_password_async(req.password.clone(), password_hash).await?;
+        } else {
+            return Err(invalid());
+        }
+    }
+
+    if !authenticated
+        && let Some(user_id) = super::sso::ldap_authenticate(&state, &email, &req.password).await?
+    {
+        let ldap_row = sqlx::query(
+            "SELECT id, email, full_name, role, theme, language, dashboard_mode, employee_id
+             FROM users WHERE id = $1",
+        )
+        .bind(user_id)
+        .fetch_one(&state.pool)
+        .await
+        .map_err(ApiError::internal)?;
+        row = Some(ldap_row);
+        authenticated = true;
+    }
+
+    let Some(row) = row.filter(|_| authenticated) else {
         return Err(invalid());
     };
-
-    let is_active: bool = row.try_get("is_active").map_err(ApiError::internal)?;
-    if !is_active {
-        return Err(invalid());
-    }
-
-    let password_hash: String = row.try_get("password_hash").map_err(ApiError::internal)?;
-    if !verify_password_async(req.password, password_hash).await? {
-        return Err(invalid());
-    }
 
     state.rate_limiter.reset(&ip);
 
@@ -576,14 +631,16 @@ pub async fn reset_request(
             "Для сброса пароля Tapiora перейдите по ссылке (действует 1 час):\n{link}\n\nЕсли вы не запрашивали сброс, проигнорируйте письмо."
         );
 
+        let html = crate::infra::mailer::render_email_html("Сброс пароля Tapiora", &body);
         sqlx::query(
-            "INSERT INTO email_outbox (id, to_email, subject, body_text)
-             VALUES ($1, $2, $3, $4)",
+            "INSERT INTO email_outbox (id, to_email, subject, body_text, body_html)
+             VALUES ($1, $2, $3, $4, $5)",
         )
         .bind(Uuid::now_v7())
         .bind(&email)
         .bind("Tapiora — сброс пароля")
         .bind(body)
+        .bind(html)
         .execute(&state.pool)
         .await
         .map_err(ApiError::internal)?;

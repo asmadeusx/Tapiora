@@ -3,6 +3,7 @@
 	import { api } from '$lib/api.js';
 	import { auth, updateProfile } from '$lib/auth.svelte.js';
 	import { setLanguage, t } from '$lib/i18n.svelte.js';
+	import { toast } from '$lib/toast.svelte.js';
 
 	let email = $state('');
 	let fullName = $state('');
@@ -12,13 +13,11 @@
 	let initialized = $state(false);
 
 	let profileError = $state('');
-	let profileInfo = $state('');
 
 	let currentPassword = $state('');
 	let newPassword = $state('');
 	let confirmPassword = $state('');
 	let passwordError = $state('');
-	let passwordInfo = $state('');
 	let loading = $state(false);
 
 	$effect(() => {
@@ -40,7 +39,6 @@
 	async function saveProfile(event) {
 		event.preventDefault();
 		profileError = '';
-		profileInfo = '';
 		loading = true;
 		try {
 			await updateProfile({
@@ -51,7 +49,7 @@
 				dashboard_mode: dashboardMode
 			});
 			setLanguage(/** @type {'ru' | 'en'} */ (language));
-			profileInfo = t('profile_saved');
+			toast(t('profile_saved'));
 		} catch (err) {
 			profileError = err instanceof Error ? err.message : t('common_error');
 		} finally {
@@ -63,7 +61,6 @@
 	async function changePassword(event) {
 		event.preventDefault();
 		passwordError = '';
-		passwordInfo = '';
 		if (newPassword !== confirmPassword) {
 			passwordError = t('profile_passwords_mismatch');
 			return;
@@ -77,7 +74,7 @@
 			currentPassword = '';
 			newPassword = '';
 			confirmPassword = '';
-			passwordInfo = t('profile_password_changed');
+			toast(t('profile_password_changed'));
 		} catch (err) {
 			passwordError = err instanceof Error ? err.message : t('common_error');
 		} finally {
@@ -106,9 +103,6 @@
 			<h2>{t('profile_settings')}</h2>
 			{#if profileError}
 				<div class="alert alert-error">{profileError}</div>
-			{/if}
-			{#if profileInfo}
-				<div class="alert alert-success">{profileInfo}</div>
 			{/if}
 			<form onsubmit={saveProfile}>
 				<label>
@@ -151,9 +145,6 @@
 			<h2>{t('profile_change_password')}</h2>
 			{#if passwordError}
 				<div class="alert alert-error">{passwordError}</div>
-			{/if}
-			{#if passwordInfo}
-				<div class="alert alert-success">{passwordInfo}</div>
 			{/if}
 			<form onsubmit={changePassword}>
 				<label>

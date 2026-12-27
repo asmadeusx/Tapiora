@@ -10,5 +10,13 @@ export default defineConfig({
 			'/healthz': 'http://localhost:8080',
 			'/readyz': 'http://localhost:8080'
 		}
+	},
+	preview: {
+		port: 4173,
+		proxy: {
+			'/api': 'http://localhost:8080',
+			'/healthz': 'http://localhost:8080',
+			'/readyz': 'http://localhost:8080'
+		}
 	}
 });

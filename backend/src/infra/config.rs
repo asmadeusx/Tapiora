@@ -5,6 +5,7 @@ pub struct Config {
     pub database_url: String,
     pub bind_addr: String,
     pub public_base_url: String,
+    pub attachments_dir: String,
 }
 
 impl Config {
@@ -19,10 +20,14 @@ impl Config {
             .trim_end_matches('/')
             .to_string();
 
+        let attachments_dir =
+            std::env::var("ATTACHMENTS_DIR").unwrap_or_else(|_| "data/attachments".to_string());
+
         Ok(Self {
             database_url,
             bind_addr,
             public_base_url,
+            attachments_dir,
         })
     }
 

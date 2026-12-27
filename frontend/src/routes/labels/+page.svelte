@@ -54,6 +54,25 @@
 				}
 			}
 		}
+		const idsParam = page.url.searchParams.get('ids');
+		if (idsParam) {
+			const wanted = idsParam.split(',').map((value) => value.trim()).filter(Boolean);
+			const selected = [];
+			for (const id of wanted) {
+				const existing = assets.find((asset) => asset.id === id) ?? selectedAssets.find((asset) => asset.id === id);
+				if (existing) {
+					selected.push(existing);
+				} else {
+					try {
+						const payload = await api(`/api/v1/assets/${id}`);
+						selected.push(payload.data);
+					} catch {
+						// ignore unknown asset
+					}
+				}
+			}
+			if (selected.length > 0) selectedAssets = selected;
+		}
 	}
 
 	async function loadAssets() {

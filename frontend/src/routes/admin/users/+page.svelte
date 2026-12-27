@@ -3,6 +3,7 @@
 	import { api } from '$lib/api.js';
 	import { auth } from '$lib/auth.svelte.js';
 	import { t } from '$lib/i18n.svelte.js';
+	import { toast } from '$lib/toast.svelte.js';
 
 	/** @typedef {{ id: string, email: string, full_name: string | null, role: string, employee_id?: string | null, employee_name?: string | null, is_active: boolean }} UserRow */
 	/** @typedef {{ id: string, name: string }} EmployeeOption */
@@ -10,7 +11,6 @@
 	let users = $state(/** @type {UserRow[]} */ ([]));
 	let employees = $state(/** @type {EmployeeOption[]} */ ([]));
 	let loadError = $state('');
-	let actionInfo = $state('');
 	let actionError = $state('');
 	let tempPassword = $state('');
 	let requested = $state(false);
@@ -65,7 +65,6 @@
 	async function createUser(event) {
 		event.preventDefault();
 		actionError = '';
-		actionInfo = '';
 		if (newRole === 'employee' && !newEmployeeId) {
 			actionError = t('common_required');
 			return;
@@ -87,7 +86,7 @@
 			newFullName = '';
 			newRole = 'readonly';
 			newEmployeeId = '';
-			actionInfo = t('users_created');
+			toast(t('users_created'));
 			await loadUsers();
 		} catch (err) {
 			actionError = err instanceof Error ? err.message : t('common_error');
@@ -99,7 +98,6 @@
 	/** @param {UserRow} user */
 	async function resetTemp(user) {
 		actionError = '';
-		actionInfo = '';
 		tempPassword = '';
 		try {
 			const payload = await api(`/api/v1/users/${user.id}/reset-password`, { method: 'POST' });
@@ -112,7 +110,6 @@
 	/** @param {UserRow} user */
 	async function toggleActive(user) {
 		actionError = '';
-		actionInfo = '';
 		try {
 			await api(`/api/v1/users/${user.id}`, {
 				method: 'PATCH',
@@ -137,9 +134,6 @@
 		{/if}
 		{#if actionError}
 			<div class="alert alert-error">{actionError}</div>
-		{/if}
-		{#if actionInfo}
-			<div class="alert alert-success">{actionInfo}</div>
 		{/if}
 		{#if tempPassword}
 			<div class="alert alert-info">

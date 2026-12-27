@@ -14,6 +14,8 @@
 	let checking = $state(true);
 	let showReset = $state(false);
 	let resetEmail = $state('');
+	let oidcEnabled = $state(false);
+	let ldapEnabled = $state(false);
 
 	onMount(async () => {
 		const next = page.url.searchParams.get('next') || '/';
@@ -29,6 +31,13 @@
 			}
 		} catch {
 			// ignore status check errors and show login form
+		}
+		try {
+			const providers = await api('/api/v1/auth/sso/status');
+			oidcEnabled = Boolean(providers.oidc_enabled);
+			ldapEnabled = Boolean(providers.ldap_enabled);
+		} catch {
+			// SSO status is optional
 		}
 		checking = false;
 	});
@@ -125,6 +134,19 @@
 						{t('login_forgot')}
 					</button>
 				</div>
+				{#if ldapEnabled}
+					<p class="muted">{t('login_ldap_hint')}</p>
+				{/if}
+				{#if oidcEnabled}
+					<div class="actions">
+						<a
+							class="button button-ghost"
+							href={`/api/v1/auth/oidc/start?next=${encodeURIComponent(page.url.searchParams.get('next') || '/')}`}
+						>
+							{t('login_sso')}
+						</a>
+					</div>
+				{/if}
 			</form>
 		{/if}
 	</div>

@@ -374,3 +374,54 @@ pub async fn export_xlsx(
         .body(Body::from(bytes))
         .map_err(ApiError::internal)
 }
+
+pub async fn export_csv(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(params): Query<ExportParams>,
+) -> Result<Response<Body>, ApiError> {
+    ensure_report_access(&user)?;
+    let kind = match params.report.as_str() {
+        "what-who" => ReportKind::WhatWho,
+        "what-departments" => ReportKind::WhatDepartments,
+        "warranty" => ReportKind::Warranty,
+        _ => {
+            return Err(ApiError::validation(
+                "report must be what-who, what-departments or warranty",
+            ));
+        }
+    };
+    let report_params = ReportParams {
+        q: params.q,
+        location_id: params.location_id,
+        employee_id: params.employee_id,
+        department_id: params.department_id,
+        days: params.days,
+    };
+    let rows = fetch_rows(&state, kind, &report_params).await?;
+    let columns = report_columns(kind);
+    let mut writer = csv::Writer::from_writer(Vec::new());
+    writer
+        .write_record(columns.iter().map(|(_, title)| *title))
+        .map_err(ApiError::internal)?;
+    for row in &rows {
+        let record: Vec<String> = columns
+            .iter()
+            .map(|(key, _)| row.get(*key).map(cell_text).unwrap_or_default())
+            .collect();
+        writer.write_record(record).map_err(ApiError::internal)?;
+    }
+    let bytes = writer
+        .into_inner()
+        .map_err(|err| ApiError::internal(err.to_string()))?;
+
+    Response::builder()
+        .status(200)
+        .header(header::CONTENT_TYPE, "text/csv; charset=utf-8")
+        .header(
+            header::CONTENT_DISPOSITION,
+            format!("attachment; filename=\"{}.csv\"", params.report),
+        )
+        .body(Body::from(bytes))
+        .map_err(ApiError::internal)
+}

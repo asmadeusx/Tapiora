@@ -2,7 +2,12 @@
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api.js';
 	import { auth } from '$lib/auth.svelte.js';
+	import Attachments from '$lib/Attachments.svelte';
+	import { trapFocus } from '$lib/a11y.js';
+	import { formatAttrs, parseAttrs } from '$lib/attrs.js';
+	import { confirmDialog } from '$lib/confirm.svelte.js';
 	import { t } from '$lib/i18n.svelte.js';
+	import { toast } from '$lib/toast.svelte.js';
 
 	/**
 	 * @typedef {{ id: string, parent_id: string | null, type: string, name: string, code: string | null, attrs: unknown, notes: string | null, is_active: boolean, children: LocationNode[] }} LocationNode
@@ -25,10 +30,10 @@
 	let loading = $state(false);
 	let started = $state(false);
 	let error = $state('');
-	let info = $state('');
 
 	let formOpen = $state(false);
 	let moveOnly = $state(false);
+	let attachmentsNode = $state(/** @type {LocationNode | null} */ (null));
 	let editingId = $state(/** @type {string | null} */ (null));
 	let saving = $state(false);
 	let form = $state({
@@ -37,6 +42,7 @@
 		code: '',
 		parent_id: '',
 		notes: '',
+		attrs: '',
 		is_active: true
 	});
 
@@ -130,10 +136,10 @@
 			code: '',
 			parent_id: '',
 			notes: '',
+			attrs: '',
 			is_active: true
 		};
 		error = '';
-		info = '';
 		formOpen = true;
 	}
 
@@ -147,10 +153,10 @@
 			code: node.code ?? '',
 			parent_id: node.parent_id ?? '',
 			notes: node.notes ?? '',
+			attrs: formatAttrs(node.attrs),
 			is_active: node.is_active
 		};
 		error = '';
-		info = '';
 		formOpen = true;
 	}
 
@@ -164,10 +170,10 @@
 			code: node.code ?? '',
 			parent_id: node.parent_id ?? '',
 			notes: node.notes ?? '',
+			attrs: formatAttrs(node.attrs),
 			is_active: node.is_active
 		};
 		error = '';
-		info = '';
 		formOpen = true;
 	}
 
@@ -179,15 +185,20 @@
 	async function saveLocation(event) {
 		event.preventDefault();
 		error = '';
-		info = '';
 		saving = true;
 		try {
+			const attrs = parseAttrs(form.attrs);
+			if (attrs === null) {
+				error = t('assets_invalid_json');
+				saving = false;
+				return;
+			}
 			if (moveOnly && editingId) {
 				await api(`/api/v1/locations/${editingId}/move`, {
 					method: 'POST',
 					body: { parent_id: form.parent_id || null }
 				});
-				info = t('locations_moved');
+				toast(t('locations_moved'));
 			} else if (editingId) {
 				await api(`/api/v1/locations/${editingId}`, {
 					method: 'PATCH',
@@ -197,10 +208,11 @@
 						name: form.name.trim(),
 						code: form.code.trim(),
 						notes: form.notes.trim(),
+						attrs,
 						is_active: form.is_active
 					}
 				});
-				info = t('locations_updated');
+				toast(t('locations_updated'));
 			} else {
 				await api('/api/v1/locations', {
 					method: 'POST',
@@ -209,10 +221,11 @@
 						type: form.type,
 						name: form.name.trim(),
 						code: form.code.trim(),
-						notes: form.notes.trim()
+						notes: form.notes.trim(),
+						attrs
 					}
 				});
-				info = t('locations_created');
+				toast(t('locations_created'));
 			}
 			formOpen = false;
 			await loadTree();
@@ -225,12 +238,11 @@
 
 	/** @param {LocationNode} node */
 	async function deactivate(node) {
-		if (!window.confirm(t('locations_confirm_deactivate'))) return;
+		if (!(await confirmDialog(t('locations_confirm_deactivate')))) return;
 		error = '';
-		info = '';
 		try {
 			await api(`/api/v1/locations/${node.id}`, { method: 'DELETE' });
-			info = t('locations_deactivated');
+			toast(t('locations_deactivated'));
 			await loadTree();
 		} catch (err) {
 			error = err instanceof Error ? err.message : t('common_error');
@@ -240,13 +252,12 @@
 	/** @param {LocationNode} node */
 	async function activate(node) {
 		error = '';
-		info = '';
 		try {
 			await api(`/api/v1/locations/${node.id}`, {
 				method: 'PATCH',
 				body: { is_active: true }
 			});
-			info = t('locations_updated');
+			toast(t('locations_updated'));
 			await loadTree();
 		} catch (err) {
 			error = err instanceof Error ? err.message : t('common_error');
@@ -265,15 +276,15 @@
 		{#if error}
 			<div class="alert alert-error">{error}</div>
 		{/if}
-		{#if info}
-			<div class="alert alert-success">{info}</div>
-		{/if}
 
-		{#if isAdmin}
-			<div class="actions">
+		<div class="actions no-print">
+			{#if auth.user?.role !== 'employee'}
+				<button class="button-ghost" type="button" onclick={() => window.print()}>{t('reports_print')}</button>
+			{/if}
+			{#if isAdmin}
 				<button type="button" onclick={openCreate}>{t('locations_add')}</button>
-			</div>
-		{/if}
+			{/if}
+		</div>
 
 		{#if loading && tree.length === 0}
 			<p class="muted">{t('common_loading')}</p>
@@ -288,10 +299,9 @@
 							<th>{t('locations_type')}</th>
 							<th>{t('locations_code')}</th>
 							<th>{t('locations_notes')}</th>
+							<th>{t('locations_attrs')}</th>
 							<th>{t('locations_active')}</th>
-							{#if isAdmin}
-								<th>{t('locations_actions')}</th>
-							{/if}
+							<th>{t('locations_actions')}</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -305,10 +315,14 @@
 								</td>
 								<td>{item.node.code || '—'}</td>
 								<td>{item.node.notes || '—'}</td>
+								<td>{#if formatAttrs(item.node.attrs)}<code class="attrs-cell">{formatAttrs(item.node.attrs)}</code>{:else}—{/if}</td>
 								<td>{item.node.is_active ? '✓' : '—'}</td>
-								{#if isAdmin}
-									<td>
-										<div class="actions">
+								<td>
+									<div class="actions">
+										<button class="button-ghost" type="button" onclick={() => (attachmentsNode = item.node)}>
+											{t('attachments_title')}
+										</button>
+										{#if isAdmin}
 											<button class="button-ghost" type="button" onclick={() => openEdit(item.node)}>
 												{t('employees_edit')}
 											</button>
@@ -324,9 +338,9 @@
 													{t('locations_activate')}
 												</button>
 											{/if}
-										</div>
-									</td>
-								{/if}
+										{/if}
+									</div>
+								</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -343,6 +357,7 @@
 				aria-modal="true"
 				tabindex="-1"
 				aria-label={moveOnly ? t('locations_move_title') : editingId ? t('locations_edit_title') : t('locations_create_title')}
+				use:trapFocus
 			>
 				<button class="modal-close" type="button" aria-label={t('common_cancel')} onclick={closeForm}>
 					<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
@@ -401,6 +416,10 @@
 								<input type="text" bind:value={form.notes} />
 							</label>
 						</div>
+						<label>
+							{t('locations_attrs')}
+							<textarea rows="3" placeholder={t('assets_attrs_hint')} bind:value={form.attrs}></textarea>
+						</label>
 					{/if}
 					<label>
 						{t('locations_parent')}
@@ -426,6 +445,20 @@
 						</button>
 					</div>
 				</form>
+			</div>
+		</div>
+	{/if}
+
+	{#if attachmentsNode}
+		<div class="modal-backdrop" role="presentation">
+			<div class="modal-card glass" role="dialog" aria-modal="true" tabindex="-1" aria-label={t('attachments_title')} use:trapFocus>
+				<button class="modal-close" type="button" aria-label={t('common_cancel')} onclick={() => (attachmentsNode = null)}>
+					<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+						<path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+					</svg>
+				</button>
+				<h2>{attachmentsNode.name}</h2>
+				<Attachments kind="location" entityId={attachmentsNode.id} canEdit={isAdmin} />
 			</div>
 		</div>
 	{/if}

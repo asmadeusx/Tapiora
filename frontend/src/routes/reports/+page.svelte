@@ -5,12 +5,14 @@
 	import { formatDate } from '$lib/format.js';
 	import { t } from '$lib/i18n.svelte.js';
 	import { descendantIds } from '$lib/locations.js';
+	import { trapFocus } from '$lib/a11y.js';
 
 	/** @typedef {{ id: string, name: string, type: string, is_active: boolean, children: LocationNode[] }} LocationNode */
 	/** @typedef {{ id: string, name: string }} Option */
 	/** @typedef {{ id: string, name: string, department_id: string | null }} EmployeeOption */
 	/** @typedef {{ id: string, name: string, depth: number }} LocationOption */
 	/** @typedef {{ dry_run: boolean, total: number, ok: number, errors: number, rows: { line: number, status: string, name?: string, message: string }[] }} ImportResult */
+	/** @typedef {{ name: string, report: string, query: string, location_id: string, employee_id: string, department_id: string, days: number }} ReportView */
 
 	const REPORTS = ['what-who', 'what-departments', 'warranty'];
 
@@ -77,6 +79,10 @@
 	let importResult = $state(/** @type {ImportResult | null} */ (null));
 	let importError = $state('');
 	let importLoading = $state(false);
+	let savedViews = $state(/** @type {ReportView[]} */ ([]));
+	let activeView = $state('');
+	let viewModalOpen = $state(false);
+	let viewName = $state('');
 
 	const isAdmin = $derived(auth.user?.role === 'admin');
 	const selectedLocationScope = $derived(descendantIds(locationsTree, locationId));
@@ -94,7 +100,7 @@
 		rows.length > 0 && selectedCodes.length === rows.length
 	);
 
-	const exportUrl = $derived.by(() => {
+	const exportParams = $derived.by(() => {
 		const params = new URLSearchParams();
 		params.set('report', activeReport);
 		if (query.trim()) params.set('q', query.trim());
@@ -103,8 +109,10 @@
 		if (departmentId && activeReport === 'what-who') params.set('department_id', departmentId);
 		if (activeReport === 'warranty') params.set('days', String(days));
 		if (selectedCodes.length > 0) params.set('short_code', selectedCodes.join(','));
-		return `/api/v1/reports/export.xlsx?${params.toString()}`;
+		return params.toString();
 	});
+	const exportUrl = $derived(`/api/v1/reports/export.xlsx?${exportParams}`);
+	const exportCsvUrl = $derived(`/api/v1/reports/export.csv?${exportParams}`);
 
 	$effect(() => {
 		if (!auth.loaded) return;
@@ -119,6 +127,7 @@
 	});
 
 	async function init() {
+		loadSavedViews();
 		try {
 			const [tree, emp, dept] = await Promise.all([
 				api('/api/v1/locations/tree'),
@@ -149,6 +158,56 @@
 			// options are optional
 		}
 		await loadReport();
+	}
+
+	function loadSavedViews() {
+		try {
+			const raw = localStorage.getItem('tapiora_report_views');
+			const parsed = raw ? JSON.parse(raw) : [];
+			savedViews = Array.isArray(parsed) ? parsed.filter((item) => item && typeof item.name === 'string') : [];
+		} catch {
+			savedViews = [];
+		}
+	}
+
+	/** @param {string} name */
+	async function applySavedView(name) {
+		activeView = name;
+		const view = savedViews.find((item) => item.name === name);
+		if (!view) return;
+		activeReport = REPORTS.includes(view.report) ? view.report : 'what-who';
+		query = view.query;
+		locationId = view.location_id;
+		employeeId = view.employee_id;
+		departmentId = view.department_id;
+		days = view.days || 30;
+		await loadReport();
+	}
+
+	function saveCurrentView() {
+		const name = viewName.trim();
+		if (!name) return;
+		const view = {
+			name,
+			report: activeReport,
+			query,
+			location_id: locationId,
+			employee_id: employeeId,
+			department_id: departmentId,
+			days
+		};
+		savedViews = [...savedViews.filter((item) => item.name !== name), view];
+		localStorage.setItem('tapiora_report_views', JSON.stringify(savedViews));
+		activeView = name;
+		viewName = '';
+		viewModalOpen = false;
+	}
+
+	function deleteSavedView() {
+		if (!activeView) return;
+		savedViews = savedViews.filter((item) => item.name !== activeView);
+		localStorage.setItem('tapiora_report_views', JSON.stringify(savedViews));
+		activeView = '';
 	}
 
 	async function loadReport() {
@@ -303,7 +362,7 @@
 	<div class="card">
 		<h1>{t('reports_title')}</h1>
 
-		<div class="actions tab-bar">
+		<div class="actions tab-bar no-print">
 			{#each REPORTS as report}
 				<button
 					class={activeReport === report ? '' : 'button-ghost'}
@@ -315,7 +374,23 @@
 			{/each}
 		</div>
 
-		<form class="filter-panel" onsubmit={applyFilters}>
+		<div class="saved-views-bar no-print">
+			<label>
+				{t('reports_saved_views')}
+				<select value={activeView} onchange={(event) => applySavedView(event.currentTarget.value)}>
+					<option value="">—</option>
+					{#each savedViews as view (view.name)}
+						<option value={view.name}>{view.name}</option>
+					{/each}
+				</select>
+			</label>
+			<button class="button-ghost" type="button" onclick={() => (viewModalOpen = true)}>{t('assets_save_view')}</button>
+			{#if activeView}
+				<button class="button-ghost" type="button" onclick={deleteSavedView}>{t('common_delete')}</button>
+			{/if}
+		</div>
+
+		<form class="filter-panel no-print" onsubmit={applyFilters}>
 			<label class="filter-search">
 				{t('assets_search')}
 				<input type="search" placeholder={t('assets_search_placeholder')} bind:value={query} />
@@ -366,6 +441,8 @@
 						? `${t('reports_export')} (${selectedCodes.length})`
 						: t('reports_export')}
 				</a>
+				<a class="button button-ghost" href={exportCsvUrl} download>{t('reports_export_csv')}</a>
+				<button class="button-ghost" type="button" onclick={() => window.print()}>{t('reports_print')}</button>
 			</div>
 		</form>
 
@@ -452,6 +529,7 @@
 					<input type="file" accept=".csv,text/csv" onchange={onFileChange} />
 				</label>
 				<div class="actions filter-actions">
+					<a class="button button-ghost" href={`/api/v1/import/templates/${importType}`} download>{t('reports_import_template')}</a>
 					<button type="button" class="button-ghost" disabled={importLoading} onclick={() => runImport(true)}>
 						{t('reports_dry_run')}
 					</button>
@@ -460,6 +538,12 @@
 					</button>
 				</div>
 			</div>
+			<p class="muted">{t('reports_import_path_hint')}</p>
+			{#if isAdmin}
+				<div class="actions">
+					<a class="button button-ghost" href="/api/v1/integrations/1c/assets.csv" download>{t('integrations_1c_export')}</a>
+				</div>
+			{/if}
 
 			{#if importResult}
 				<h3>
@@ -491,6 +575,27 @@
 					</table>
 				</div>
 			{/if}
+		</div>
+	{/if}
+
+	{#if viewModalOpen}
+		<div class="modal-backdrop" role="presentation">
+			<div class="modal-card glass" role="dialog" aria-modal="true" tabindex="-1" aria-label={t('assets_save_view')} use:trapFocus>
+				<button class="modal-close" type="button" aria-label={t('common_cancel')} onclick={() => (viewModalOpen = false)}>
+					<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+						<path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+					</svg>
+				</button>
+				<h2>{t('assets_save_view')}</h2>
+				<label>
+					{t('assets_view_name')}
+					<input type="text" bind:value={viewName} />
+				</label>
+				<div class="actions">
+					<button type="button" onclick={saveCurrentView}>{t('common_save')}</button>
+					<button class="button-ghost" type="button" onclick={() => (viewModalOpen = false)}>{t('common_cancel')}</button>
+				</div>
+			</div>
 		</div>
 	{/if}
 </main>

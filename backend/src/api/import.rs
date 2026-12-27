@@ -93,6 +93,9 @@ async fn resolve_location(
     let Some(name) = location_name else {
         return Err("location is required".to_string());
     };
+    if name.contains('/') {
+        return resolve_location_path(state, &name).await;
+    }
     let ids: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM locations
          WHERE lower(name) = lower($1) AND is_active = true
@@ -107,6 +110,52 @@ async fn resolve_location(
         1 => Ok(ids[0]),
         _ => Err(format!("ambiguous location name: {name}")),
     }
+}
+
+async fn resolve_location_path(state: &AppState, path: &str) -> Result<Uuid, String> {
+    let segments: Vec<&str> = path
+        .split('/')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect();
+    if segments.is_empty() {
+        return Err("location path is empty".to_string());
+    }
+    let mut parent_id: Option<Uuid> = None;
+    for segment in segments {
+        let ids: Vec<Uuid> = if let Some(parent) = parent_id {
+            sqlx::query_scalar(
+                "SELECT id FROM locations
+                 WHERE parent_id = $1 AND lower(name) = lower($2) AND is_active = true
+                 ORDER BY name LIMIT 2",
+            )
+            .bind(parent)
+            .bind(segment)
+            .fetch_all(&state.pool)
+            .await
+            .map_err(|err| err.to_string())?
+        } else {
+            sqlx::query_scalar(
+                "SELECT id FROM locations
+                 WHERE parent_id IS NULL AND lower(name) = lower($1) AND is_active = true
+                 ORDER BY name LIMIT 2",
+            )
+            .bind(segment)
+            .fetch_all(&state.pool)
+            .await
+            .map_err(|err| err.to_string())?
+        };
+        match ids.len() {
+            0 => {
+                return Err(format!(
+                    "location path not found: {path} (segment {segment})"
+                ));
+            }
+            1 => parent_id = Some(ids[0]),
+            _ => return Err(format!("ambiguous location path segment: {segment}")),
+        }
+    }
+    parent_id.ok_or_else(|| format!("location path not found: {path}"))
 }
 
 async fn resolve_employee(
@@ -500,6 +549,9 @@ async fn resolve_parent_location(
     let Some(name) = parent_name else {
         return Ok(None);
     };
+    if name.contains('/') {
+        return resolve_location_path(state, &name).await.map(Some);
+    }
     let ids: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM locations
          WHERE lower(name) = lower($1) AND is_active = true

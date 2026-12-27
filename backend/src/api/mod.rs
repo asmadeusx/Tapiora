@@ -8,16 +8,27 @@ use crate::infra::config::Config;
 
 mod asset_actions;
 mod assets;
+mod attachments;
+mod audit;
 mod auth;
 mod dashboard;
 mod employees;
 mod error;
 mod health;
 mod import;
+mod integrations;
+mod inventory;
+mod licenses;
+mod location_attachments;
 mod locations;
+mod notifications;
 mod qr;
 mod reports;
+mod search;
+mod settings;
 mod setup;
+mod sso;
+mod tokens;
 mod users;
 
 pub use error::ApiError;
@@ -92,6 +103,14 @@ pub fn router(state: AppState) -> Router {
             get(assets::get_asset).patch(assets::update_asset),
         )
         .route("/api/v1/assets/{id}/qr.png", get(qr::asset_qr))
+        .route(
+            "/api/v1/assets/{id}/attachments",
+            get(attachments::list_attachments).post(attachments::upload_attachment),
+        )
+        .route(
+            "/api/v1/assets/{id}/attachments/{attachment_id}",
+            get(attachments::download_attachment).delete(attachments::delete_attachment),
+        )
         .route("/api/v1/assets/{id}/history", get(asset_actions::history))
         .route(
             "/api/v1/assets/{id}/actions/assign",
@@ -126,6 +145,43 @@ pub fn router(state: AppState) -> Router {
             post(asset_actions::move_asset),
         )
         .route("/api/v1/dashboard", get(dashboard::dashboard))
+        .route("/api/v1/search", get(search::global_search))
+        .route(
+            "/api/v1/notifications",
+            get(notifications::list_notifications),
+        )
+        .route("/api/v1/audit", get(audit::list_audit))
+        .route(
+            "/api/v1/settings",
+            get(settings::get_settings).put(settings::update_settings),
+        )
+        .route("/api/v1/settings/basic", get(settings::get_basic_settings))
+        .route(
+            "/api/v1/tokens",
+            get(tokens::list_tokens).post(tokens::create_token),
+        )
+        .route("/api/v1/tokens/{id}/revoke", post(tokens::revoke_token))
+        .route(
+            "/api/v1/licenses",
+            get(licenses::list_licenses).post(licenses::create_license),
+        )
+        .route(
+            "/api/v1/licenses/{id}",
+            patch(licenses::update_license).delete(licenses::deactivate_license),
+        )
+        .route(
+            "/api/v1/inventory",
+            get(inventory::list_sessions).post(inventory::create_session),
+        )
+        .route("/api/v1/inventory/{id}", get(inventory::get_session))
+        .route("/api/v1/inventory/{id}/scan", post(inventory::scan_item))
+        .route(
+            "/api/v1/inventory/{id}/close",
+            post(inventory::close_session),
+        )
+        .route("/api/v1/auth/sso/status", get(sso::sso_status))
+        .route("/api/v1/auth/oidc/start", get(sso::oidc_start))
+        .route("/api/v1/auth/oidc/callback", get(sso::oidc_callback))
         .route("/api/v1/reports/what-who", get(reports::what_who))
         .route(
             "/api/v1/reports/what-departments",
@@ -133,6 +189,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/reports/warranty", get(reports::warranty))
         .route("/api/v1/reports/export.xlsx", get(reports::export_xlsx))
+        .route("/api/v1/reports/export.csv", get(reports::export_csv))
         .route("/api/v1/import/assets", post(import::import_assets))
         .route("/api/v1/import/locations", post(import::import_locations))
         .route(
@@ -140,6 +197,16 @@ pub fn router(state: AppState) -> Router {
             get(locations::list_locations).post(locations::create_location),
         )
         .route("/api/v1/locations/tree", get(locations::locations_tree))
+        .route(
+            "/api/v1/locations/{id}/attachments",
+            get(location_attachments::list_location_attachments)
+                .post(location_attachments::upload_location_attachment),
+        )
+        .route(
+            "/api/v1/locations/{id}/attachments/{attachment_id}",
+            get(location_attachments::download_location_attachment)
+                .delete(location_attachments::delete_location_attachment),
+        )
         .route(
             "/api/v1/locations/{id}",
             get(locations::get_location)
@@ -149,6 +216,15 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/locations/{id}/move",
             post(locations::move_location),
+        )
+        .route(
+            "/api/v1/integrations/1c/assets.csv",
+            get(integrations::export_1c_assets),
+        )
+        .route("/api/v1/integrations", get(integrations::integrations_info))
+        .route(
+            "/api/v1/import/templates/{kind}",
+            get(integrations::import_template),
         )
         .fallback(not_found)
         .layer(DefaultBodyLimit::max(10 * 1024 * 1024))

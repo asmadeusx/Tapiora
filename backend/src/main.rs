@@ -37,6 +37,7 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("database migrations applied");
 
     tokio::spawn(infra::mailer::run_worker(pool.clone()));
+    tokio::spawn(infra::maintenance::run_worker(pool.clone()));
 
     let bind_addr = config.bind_addr.clone();
     let app = api::router(api::AppState::new(pool, config));

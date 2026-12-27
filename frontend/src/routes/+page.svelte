@@ -1,20 +1,23 @@
 ﻿<script>
+	import { onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { api } from '$lib/api.js';
+	import { apiSWR } from '$lib/api.js';
 	import { auth } from '$lib/auth.svelte.js';
-	import { formatDate, formatDateTime } from '$lib/format.js';
-	import { t } from '$lib/i18n.svelte.js';
+	import { formatCurrency, formatDate, formatDateTime, formatNumber } from '$lib/format.js';
+	import { t, ui } from '$lib/i18n.svelte.js';
 
-	/** @typedef {{ total_assets: number, in_use: number, storage: number, repair: number, written_off: number, unassigned: number, warranty_30: number, warranty_60: number, warranty_90: number, employees: number, locations: number }} Summary */
+	/** @typedef {{ total_assets: number, in_use: number, storage: number, repair: number, written_off: number, unassigned: number, warranty_30: number, warranty_60: number, warranty_90: number, employees: number, locations: number, licenses: number, licenses_expiring_30: number }} Summary */
 	/** @typedef {{ id: string, parent_id: string | null, type: string, name: string, code: string | null, asset_count: number, children: LocationNode[] }} LocationNode */
 	/** @typedef {{ id: string, short_code: string, name: string, status: string, location_name: string, employee_name: string | null, department_name: string | null, warranty_until: string | null }} Brief */
 	/** @typedef {{ id: string, asset_id: string, asset_short_code: string, asset_name: string, event_type: string, actor_name: string | null, created_at: string }} EventItem */
-	/** @typedef {{ summary: Summary, location_tree: LocationNode[], recent_events: EventItem[], attention: { repair: Brief[], unassigned: Brief[], warranty: Brief[] } }} DashboardData */
+	/** @typedef {{ summary: Summary, by_type: { type: string, count: number }[], costs_by_currency: { currency: string, total: number, count: number }[], top_departments: { department_name: string, count: number }[], warranty_by_month: { month: string, count: number }[], location_tree: LocationNode[], recent_events: EventItem[], attention: { repair: Brief[], unassigned: Brief[], warranty: Brief[] } }} DashboardData */
 
 	let data = $state(/** @type {DashboardData | null} */ (null));
 	let loading = $state(true);
 	let error = $state('');
 	let started = $state(false);
+	/** @type {AbortController | null} */
+	let loadController = null;
 
 	const isAdmin = $derived(auth.user?.role === 'admin');
 	const isDetailed = $derived((auth.user?.dashboard_mode ?? 'minimal') === 'detailed');
@@ -49,9 +52,26 @@
 			...base,
 			{ key: 'w30', label: 'dashboard_warranty_30', value: summary.warranty_30 },
 			{ key: 'w60', label: 'dashboard_warranty_60', value: summary.warranty_60 },
-			{ key: 'w90', label: 'dashboard_warranty_90', value: summary.warranty_90 }
+			{ key: 'w90', label: 'dashboard_warranty_90', value: summary.warranty_90 },
+			{ key: 'licenses', label: 'dashboard_licenses', value: summary.licenses, href: '/licenses' },
+			{ key: 'licenses_expiring', label: 'dashboard_licenses_expiring', value: summary.licenses_expiring_30, href: '/licenses' }
 		];
 	});
+
+	const statusChart = $derived.by(() => {
+		if (!summary) return [];
+		return [
+			{ key: 'in_use', label: 'dashboard_in_use', value: summary.in_use },
+			{ key: 'storage', label: 'dashboard_storage', value: summary.storage },
+			{ key: 'repair', label: 'dashboard_repair', value: summary.repair },
+			{ key: 'written_off', label: 'dashboard_written_off', value: summary.written_off }
+		];
+	});
+
+	const maxTypeCount = $derived(Math.max(1, ...(data?.by_type ?? []).map((item) => item.count)));
+	const maxDepartmentCount = $derived(Math.max(1, ...(data?.top_departments ?? []).map((item) => item.count)));
+	const maxWarrantyCount = $derived(Math.max(1, ...(data?.warranty_by_month ?? []).map((item) => item.count)));
+	const maxStatusCount = $derived(Math.max(1, ...statusChart.map((item) => item.value)));
 
 	$effect(() => {
 		if (!auth.loaded) return;
@@ -72,15 +92,27 @@
 	async function loadDashboard() {
 		loading = true;
 		error = '';
+		loadController?.abort();
+		loadController = new AbortController();
 		try {
-			const payload = await api('/api/v1/dashboard');
-			data = payload.data;
+			await apiSWR(
+				'/api/v1/dashboard',
+				(payload) => {
+					data = /** @type {DashboardData} */ (/** @type {any} */ (payload).data);
+					loading = false;
+				},
+				{ cacheTtl: 15000, signal: loadController.signal }
+			);
 		} catch (err) {
-			error = err instanceof Error ? err.message : t('common_error');
+			if (!(err instanceof DOMException && err.name === 'AbortError')) {
+				error = err instanceof Error ? err.message : t('common_error');
+			}
 		} finally {
 			loading = false;
 		}
 	}
+
+	onDestroy(() => loadController?.abort());
 
 	/** @param {string} eventType */
 	function eventLabel(eventType) {
@@ -92,6 +124,19 @@
 	function locTypeLabel(type) {
 		// @ts-ignore
 		return t(`loc_type_${type}`);
+	}
+
+	/** @param {string} type */
+	function assetTypeLabel(type) {
+		// @ts-ignore
+		return t(`asset_type_${type}`);
+	}
+
+	/** @param {string} month */
+	function monthLabel(month) {
+		const [year, m] = month.split('-').map(Number);
+		if (!year || !m) return month;
+		return new Intl.DateTimeFormat(ui.language === 'en' ? 'en-US' : 'ru-RU', { month: 'short' }).format(new Date(year, m - 1, 1));
 	}
 </script>
 
@@ -175,6 +220,98 @@
 						<span class="tile-hint">{t('dashboard_users_hint')}</span>
 					</a>
 				{/if}
+			</div>
+
+			<div class="chart-grid">
+				<div class="card chart-card">
+					<h2>{t('dashboard_status_breakdown')}</h2>
+					<div class="chart-bars">
+						{#each statusChart as item (item.key)}
+							<div class="chart-row">
+								<span class="chart-label">{t(/** @type {any} */ (item.label))}</span>
+								<div class="chart-track"><span class={`chart-fill status-${item.key}`} style={`width: ${(item.value / maxStatusCount) * 100}%`}></span></div>
+								<strong class="chart-value">{formatNumber(item.value)}</strong>
+							</div>
+						{/each}
+					</div>
+				</div>
+
+				<div class="card chart-card">
+					<h2>{t('dashboard_by_type')}</h2>
+					{#if data.by_type.length === 0}
+						<p class="muted">{t('dashboard_empty')}</p>
+					{:else}
+						<div class="chart-bars">
+							{#each data.by_type as item (item.type)}
+								<div class="chart-row">
+									<span class="chart-label">{assetTypeLabel(item.type)}</span>
+									<div class="chart-track"><span class="chart-fill" style={`width: ${(item.count / maxTypeCount) * 100}%`}></span></div>
+									<strong class="chart-value">{formatNumber(item.count)}</strong>
+								</div>
+							{/each}
+						</div>
+					{/if}
+				</div>
+
+				<div class="card chart-card">
+					<h2>{t('dashboard_costs')}</h2>
+					{#if data.costs_by_currency.length === 0}
+						<p class="muted">{t('dashboard_empty')}</p>
+					{:else}
+						<div class="cost-chips">
+							{#each data.costs_by_currency as item (item.currency)}
+								<div class="cost-chip">
+									<span class="muted">{item.currency} · {formatNumber(item.count)}</span>
+									<strong>{formatCurrency(item.total, item.currency)}</strong>
+								</div>
+							{/each}
+						</div>
+					{/if}
+				</div>
+
+				<div class="card chart-card">
+					<h2>{t('dashboard_top_departments')}</h2>
+					{#if data.top_departments.length === 0}
+						<p class="muted">{t('dashboard_empty')}</p>
+					{:else}
+						<div class="chart-bars">
+							{#each data.top_departments as item (item.department_name)}
+								<div class="chart-row">
+									<span class="chart-label">{item.department_name}</span>
+									<div class="chart-track"><span class="chart-fill alt" style={`width: ${(item.count / maxDepartmentCount) * 100}%`}></span></div>
+									<strong class="chart-value">{formatNumber(item.count)}</strong>
+								</div>
+							{/each}
+						</div>
+					{/if}
+				</div>
+
+				<div class="card chart-card">
+					<h2>{t('dashboard_warranty_trend')}</h2>
+					<div class="chart-columns">
+						{#each data.warranty_by_month as item (item.month)}
+							<div class="chart-col">
+								<span class="chart-col-value">{formatNumber(item.count)}</span>
+								<div class="chart-col-track"><span class="chart-col-fill" style={`height: ${(item.count / maxWarrantyCount) * 100}%`}></span></div>
+								<span class="chart-col-label">{monthLabel(item.month)}</span>
+							</div>
+						{/each}
+					</div>
+				</div>
+
+				<div class="card chart-card">
+					<h2>{t('dashboard_licenses')}</h2>
+					<div class="cost-chips">
+						<div class="cost-chip">
+							<span class="muted">{t('dashboard_licenses')}</span>
+							<strong>{formatNumber(data.summary.licenses)}</strong>
+						</div>
+						<div class="cost-chip warning">
+							<span class="muted">{t('dashboard_licenses_expiring')}</span>
+							<strong>{formatNumber(data.summary.licenses_expiring_30)}</strong>
+						</div>
+					</div>
+				</div>
 			</div>
 
 			{#if isDetailed}

@@ -3,8 +3,12 @@
 	import { page } from '$app/state';
 	import { api } from '$lib/api.js';
 	import { auth } from '$lib/auth.svelte.js';
+	import Attachments from '$lib/Attachments.svelte';
+	import { trapFocus } from '$lib/a11y.js';
+	import { confirmDialog } from '$lib/confirm.svelte.js';
 	import { formatDate, formatDateTime } from '$lib/format.js';
 	import { t } from '$lib/i18n.svelte.js';
+	import { toast } from '$lib/toast.svelte.js';
 
 	/** @typedef {{ id: string, short_code: string, inventory_number: string | null, serial_number: string | null, name: string, type: string, manufacturer: string | null, model: string | null, status: string, location_id: string, location_name: string, employee_id: string | null, employee_name: string | null, department_id: string | null, department_name: string | null, attrs: Record<string, unknown>, purchase_date: string | null, warranty_until: string | null, cost: number | null, cost_currency: string, notes: string | null }} Asset */
 	/** @typedef {{ id: string, full_name: string, department_id: string | null }} EmployeeOption */
@@ -19,7 +23,6 @@
 	let employees = $state(/** @type {EmployeeOption[]} */ ([]));
 	let loading = $state(true);
 	let error = $state('');
-	let info = $state('');
 	let started = $state(false);
 
 	let actionOpen = $state(false);
@@ -186,6 +189,9 @@
 			actionError = t('common_required');
 			return;
 		}
+		if (actionType === 'write-off' && !(await confirmDialog(t('action_write_off'), t('common_confirm')))) {
+			return;
+		}
 		const reason = actionReason.trim();
 		/** @type {Record<string, unknown>} */
 		const body = { reason };
@@ -208,7 +214,7 @@
 			});
 			asset = payload.data;
 			actionOpen = false;
-			info = t('action_done');
+			toast(t('action_done'));
 			await loadHistory();
 		} catch (err) {
 			actionError = err instanceof Error ? err.message : t('common_error');
@@ -228,6 +234,7 @@
 			<a href="/assets">{t('assets_back')}</a>
 			{#if asset && auth.user?.role !== 'employee'}
 				· <a href={`/labels?asset=${asset.id}`}>{t('nav_labels')}</a>
+				· <a href={`/print/asset/${asset.id}`}>{t('print_documents')}</a>
 			{/if}
 			· <button class="button-ghost print-inline" type="button" onclick={() => window.print()}>
 				{t('assets_print')}
@@ -238,9 +245,6 @@
 		{:else if error || !asset}
 			<div class="alert alert-error">{error || t('assets_not_found')}</div>
 		{:else}
-			{#if info}
-				<div class="alert alert-success">{info}</div>
-			{/if}
 			<div class="detail-head">
 				<div>
 					<h1>{asset.name}</h1>
@@ -311,6 +315,12 @@
 	</div>
 
 	{#if asset && !loading}
+		<div class="card attachments-card">
+			<Attachments kind="asset" entityId={asset.id} canEdit={isAdmin} />
+		</div>
+	{/if}
+
+	{#if asset && !loading}
 		<div class="card">
 			<h2>{t('history_title')}</h2>
 			{#if events.length === 0 && assignments.length === 0}
@@ -365,6 +375,7 @@
 				aria-modal="true"
 				tabindex="-1"
 				aria-label={actionTitle()}
+				use:trapFocus
 			>
 				<button class="modal-close" type="button" aria-label={t('action_cancel')} onclick={() => (actionOpen = false)}>
 					<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">

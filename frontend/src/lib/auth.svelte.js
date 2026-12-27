@@ -8,11 +8,14 @@ export const auth = $state(/** @type {{ user: User | null, loaded: boolean }} */
 /** @param {'light' | 'dark' | 'system'} theme */
 export function applyTheme(theme) {
 	if (typeof document === 'undefined') return;
+	const root = document.documentElement;
+	root.classList.add('theme-transition');
 	if (theme === 'system') {
-		document.documentElement.removeAttribute('data-theme');
+		root.removeAttribute('data-theme');
 	} else {
-		document.documentElement.dataset.theme = theme;
+		root.dataset.theme = theme;
 	}
+	setTimeout(() => root.classList.remove('theme-transition'), 350);
 	if (typeof localStorage !== 'undefined') {
 		localStorage.setItem('tapiora_theme', theme);
 	}

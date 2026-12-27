@@ -2,7 +2,10 @@
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api.js';
 	import { auth } from '$lib/auth.svelte.js';
+	import { trapFocus } from '$lib/a11y.js';
+	import { confirmDialog } from '$lib/confirm.svelte.js';
 	import { t } from '$lib/i18n.svelte.js';
+	import { toast } from '$lib/toast.svelte.js';
 
 	/** @typedef {{ id: string, full_name: string, position: string | null, department_id: string | null, department_name: string | null, tab_number: string | null, email: string | null, phone: string | null, is_active: boolean, updated_at: string }} Employee */
 	/** @typedef {{ id: string, name: string }} Department */
@@ -12,7 +15,6 @@
 	let meta = $state({ page: 1, per_page: 50, total: 0 });
 	let loading = $state(false);
 	let error = $state('');
-	let info = $state('');
 	let started = $state(false);
 
 	let query = $state('');
@@ -146,7 +148,6 @@
 			is_active: true
 		};
 		error = '';
-		info = '';
 		formOpen = true;
 	}
 
@@ -163,7 +164,6 @@
 			is_active: employee.is_active
 		};
 		error = '';
-		info = '';
 		formOpen = true;
 	}
 
@@ -175,7 +175,6 @@
 	async function saveEmployee(event) {
 		event.preventDefault();
 		error = '';
-		info = '';
 		if (!form.full_name.trim()) {
 			error = t('common_required');
 			return;
@@ -193,10 +192,10 @@
 		try {
 			if (editingId) {
 				await api(`/api/v1/employees/${editingId}`, { method: 'PATCH', body });
-				info = t('employees_updated');
+				toast(t('employees_updated'));
 			} else {
 				await api('/api/v1/employees', { method: 'POST', body });
-				info = t('employees_created');
+				toast(t('employees_created'));
 			}
 			formOpen = false;
 			await loadEmployees();
@@ -209,12 +208,11 @@
 
 	/** @param {Employee} employee */
 	async function deactivate(employee) {
-		if (!window.confirm(t('employees_confirm_deactivate'))) return;
+		if (!(await confirmDialog(t('employees_confirm_deactivate')))) return;
 		error = '';
-		info = '';
 		try {
 			await api(`/api/v1/employees/${employee.id}`, { method: 'DELETE' });
-			info = t('employees_deactivated');
+			toast(t('employees_deactivated'));
 			await loadEmployees();
 		} catch (err) {
 			error = err instanceof Error ? err.message : t('common_error');
@@ -224,13 +222,12 @@
 	/** @param {Employee} employee */
 	async function activate(employee) {
 		error = '';
-		info = '';
 		try {
 			await api(`/api/v1/employees/${employee.id}`, {
 				method: 'PATCH',
 				body: { is_active: true }
 			});
-			info = t('employees_updated');
+			toast(t('employees_updated'));
 			await loadEmployees();
 		} catch (err) {
 			error = err instanceof Error ? err.message : t('common_error');
@@ -248,9 +245,6 @@
 
 		{#if error}
 			<div class="alert alert-error">{error}</div>
-		{/if}
-		{#if info}
-			<div class="alert alert-success">{info}</div>
 		{/if}
 
 		<form onsubmit={applySearch}>
@@ -358,6 +352,7 @@
 				aria-modal="true"
 				tabindex="-1"
 				aria-label={editingId ? t('employees_edit_title') : t('employees_create_title')}
+				use:trapFocus
 			>
 				<button class="modal-close" type="button" aria-label={t('common_cancel')} onclick={closeForm}>
 					<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">

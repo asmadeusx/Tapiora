@@ -10,14 +10,34 @@ use serde_json::json;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
-const POLL_INTERVAL: Duration = Duration::from_secs(15);
+const POLL_INTERVAL: Duration = Duration::from_secs(10);
 const MAX_ATTEMPTS: i32 = 5;
+const BATCH_SIZE: i64 = 20;
+
+pub fn render_email_html(title: &str, body_text: &str) -> String {
+    let escaped = body_text
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('\n', "<br>");
+    format!(
+        "<div style=\"font-family:system-ui,Arial,sans-serif;background:#070b18;color:#eef2ff;padding:24px;\">\
+         <div style=\"max-width:600px;margin:0 auto;background:#111a33;border:1px solid #2b3757;border-radius:14px;padding:22px;\">\
+         <h2 style=\"margin:0 0 14px;color:#8ea2ff;\">{title}</h2>\
+         <div style=\"line-height:1.6;font-size:14px;\">{escaped}</div>\
+         <p style=\"margin-top:18px;color:#9aa8c7;font-size:12px;\">Tapiora — IT asset management</p>\
+         </div></div>"
+    )
+}
 
 pub async fn run_worker(pool: PgPool) {
     tracing::info!("email outbox worker started");
     loop {
         if let Err(err) = maybe_enqueue_warranty_digest(&pool).await {
             tracing::error!(error = %err, "warranty digest check failed");
+        }
+        if let Err(err) = maybe_enqueue_scheduled_report(&pool).await {
+            tracing::error!(error = %err, "scheduled report check failed");
         }
         if let Err(err) = process_batch(&pool).await {
             tracing::error!(error = %err, "email outbox worker iteration failed");
@@ -77,7 +97,17 @@ async fn maybe_enqueue_warranty_digest(pool: &PgPool) -> Result<(), sqlx::Error>
     .fetch_all(pool)
     .await?;
 
-    if expiring.is_empty() {
+    let expiring_licenses = sqlx::query(
+        "SELECT name, vendor, expires_at FROM licenses
+         WHERE is_active = true AND expires_at IS NOT NULL
+           AND expires_at >= CURRENT_DATE AND expires_at <= CURRENT_DATE + $1
+         ORDER BY expires_at ASC, lower(name) ASC",
+    )
+    .bind(days)
+    .fetch_all(pool)
+    .await?;
+
+    if expiring.is_empty() && expiring_licenses.is_empty() {
         save_last_warranty_notify_date(pool, &today).await?;
         return Ok(());
     }
@@ -91,33 +121,175 @@ async fn maybe_enqueue_warranty_digest(pool: &PgPool) -> Result<(), sqlx::Error>
         return Ok(());
     }
 
-    let mut body = format!("Активы Tapiora с истекающей гарантией (порог {days} дн.):\n\n");
-    for row in &expiring {
-        let short_code: String = row.try_get("short_code")?;
-        let name: String = row.try_get("name")?;
-        let location: String = row.try_get("location_name")?;
-        let warranty: chrono::NaiveDate = row.try_get("warranty_until")?;
-        body.push_str(&format!(
-            "- {short_code} · {name} · {location} · гарантия до {}\n",
-            warranty.format("%d.%m.%Y")
-        ));
+    let mut body = format!("Истекающие сроки Tapiora (порог {days} дн.):\n\n");
+    if !expiring.is_empty() {
+        body.push_str("Активы:\n");
+        for row in &expiring {
+            let short_code: String = row.try_get("short_code")?;
+            let name: String = row.try_get("name")?;
+            let location: String = row.try_get("location_name")?;
+            let warranty: chrono::NaiveDate = row.try_get("warranty_until")?;
+            body.push_str(&format!(
+                "- {short_code} · {name} · {location} · гарантия до {}\n",
+                warranty.format("%d.%m.%Y")
+            ));
+        }
     }
-    body.push_str("\nПроверьте активы в Tapiora.\n");
+    if !expiring_licenses.is_empty() {
+        body.push_str("\nЛицензии:\n");
+        for row in &expiring_licenses {
+            let name: String = row.try_get("name")?;
+            let vendor: Option<String> = row.try_get("vendor")?;
+            let expires: chrono::NaiveDate = row.try_get("expires_at")?;
+            body.push_str(&format!(
+                "- {name}{} · до {}\n",
+                vendor.map(|v| format!(" ({v})")).unwrap_or_default(),
+                expires.format("%d.%m.%Y")
+            ));
+        }
+    }
+    body.push_str("\nПроверьте активы и лицензии в Tapiora.\n");
 
-    let subject = format!("Tapiora — истекающие гарантии ({})", expiring.len());
+    let total_count = expiring.len() + expiring_licenses.len();
+    let subject = format!("Tapiora — истекают гарантии/лицензии ({total_count})");
+    let html = render_email_html("Истекающие сроки", &body);
     for admin_email in admins {
         sqlx::query(
-            "INSERT INTO email_outbox (id, to_email, subject, body_text)
-             VALUES ($1, $2, $3, $4)",
+            "INSERT INTO email_outbox (id, to_email, subject, body_text, body_html)
+             VALUES ($1, $2, $3, $4, $5)",
         )
         .bind(Uuid::now_v7())
         .bind(&admin_email)
         .bind(&subject)
         .bind(&body)
+        .bind(&html)
         .execute(pool)
         .await?;
     }
+    crate::infra::notify::dispatch_event(
+        pool,
+        "warranty.expiring",
+        json!({
+            "assets": expiring.len(),
+            "licenses": expiring_licenses.len(),
+            "days": days,
+            "message": body,
+        }),
+    )
+    .await;
     save_last_warranty_notify_date(pool, &today).await?;
+    Ok(())
+}
+
+async fn maybe_enqueue_scheduled_report(pool: &PgPool) -> Result<(), sqlx::Error> {
+    let enabled: Option<bool> = sqlx::query_scalar(
+        "SELECT (value #>> '{}')::boolean FROM settings WHERE key = 'scheduled_report_enabled'",
+    )
+    .fetch_optional(pool)
+    .await?
+    .flatten();
+    if enabled != Some(true) {
+        return Ok(());
+    }
+    let email_enabled: Option<bool> =
+        sqlx::query_scalar("SELECT value::text::boolean FROM settings WHERE key = 'email_enabled'")
+            .fetch_optional(pool)
+            .await?;
+    if email_enabled != Some(true) {
+        return Ok(());
+    }
+    let period: String = sqlx::query_scalar(
+        "SELECT value #>> '{}' FROM settings WHERE key = 'scheduled_report_period'",
+    )
+    .fetch_optional(pool)
+    .await?
+    .unwrap_or_else(|| "weekly".to_string());
+    let marker = if period == "daily" {
+        Utc::now().format("%Y-%m-%d").to_string()
+    } else {
+        format!("{}", Utc::now().format("%G-W%V"))
+    };
+    let last: Option<String> = sqlx::query_scalar(
+        "SELECT value #>> '{}' FROM settings WHERE key = 'last_scheduled_report_marker'",
+    )
+    .fetch_optional(pool)
+    .await?;
+    if last.as_deref() == Some(marker.as_str()) {
+        return Ok(());
+    }
+
+    let assets_count: i64 = sqlx::query_scalar("SELECT count(*) FROM assets")
+        .fetch_one(pool)
+        .await?;
+    let in_use: i64 = sqlx::query_scalar("SELECT count(*) FROM assets WHERE status = 'in_use'")
+        .fetch_one(pool)
+        .await?;
+    let repair: i64 = sqlx::query_scalar("SELECT count(*) FROM assets WHERE status = 'repair'")
+        .fetch_one(pool)
+        .await?;
+    let warranty: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM assets WHERE warranty_until BETWEEN CURRENT_DATE AND CURRENT_DATE + 30",
+    )
+    .fetch_one(pool)
+    .await?;
+    let licenses: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM licenses WHERE is_active = true AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE + 30",
+    )
+    .fetch_one(pool)
+    .await?;
+
+    let recipients_raw: Option<String> = sqlx::query_scalar(
+        "SELECT value #>> '{}' FROM settings WHERE key = 'scheduled_report_recipients'",
+    )
+    .fetch_optional(pool)
+    .await?;
+    let mut recipients: Vec<String> = recipients_raw
+        .unwrap_or_default()
+        .split([';', ',', '\n'])
+        .map(str::trim)
+        .filter(|email| email.contains('@'))
+        .map(ToString::to_string)
+        .collect();
+    if recipients.is_empty() {
+        recipients = sqlx::query_scalar(
+            "SELECT email FROM users WHERE is_active = true AND role = 'admin' AND email IS NOT NULL",
+        )
+        .fetch_all(pool)
+        .await?;
+    }
+    if recipients.is_empty() {
+        return Ok(());
+    }
+
+    let body = format!(
+        "Сводка Tapiora ({}):\n\nВсего активов: {assets_count}\nВ эксплуатации: {in_use}\nВ ремонте: {repair}\nИстекает гарантия (30 дн.): {warranty}\nИстекают лицензии (30 дн.): {licenses}\n",
+        if period == "daily" {
+            "ежедневно"
+        } else {
+            "еженедельно"
+        }
+    );
+    let html = render_email_html("Сводка Tapiora", &body);
+    for email in recipients {
+        sqlx::query(
+            "INSERT INTO email_outbox (id, to_email, subject, body_text, body_html)
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(&email)
+        .bind("Tapiora — плановая сводка")
+        .bind(&body)
+        .bind(&html)
+        .execute(pool)
+        .await?;
+    }
+    sqlx::query(
+        "INSERT INTO settings (key, value) VALUES ('last_scheduled_report_marker', $1)
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+    )
+    .bind(json!(marker))
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
@@ -188,8 +360,9 @@ async fn process_batch(pool: &PgPool) -> Result<(), sqlx::Error> {
          FROM email_outbox
          WHERE status = 'pending'
          ORDER BY created_at ASC
-         LIMIT 5",
+         LIMIT $1",
     )
+    .bind(BATCH_SIZE)
     .fetch_all(pool)
     .await?;
 
@@ -224,6 +397,7 @@ async fn process_batch(pool: &PgPool) -> Result<(), sqlx::Error> {
         let body_html: Option<String> = row.try_get("body_html")?;
         let stored_attempts: i32 = row.try_get("attempts")?;
         let attempts = stored_attempts + 1;
+        tokio::time::sleep(Duration::from_millis(50)).await;
 
         let result = send_one(
             &transport,

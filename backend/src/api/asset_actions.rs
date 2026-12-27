@@ -450,13 +450,22 @@ pub async fn repair(
             "repair_location_id": repair_location,
             "previous_location_id": asset.location_id,
             "previous_status": asset.status,
-            "reason": reason,
+            "reason": reason.clone(),
         }),
     )
     .await
     .map_err(ApiError::internal)?;
 
     tx.commit().await.map_err(ApiError::internal)?;
+    let pool = state.pool.clone();
+    tokio::spawn(async move {
+        crate::infra::notify::dispatch_event(
+            &pool,
+            "asset.sent_to_repair",
+            json!({ "asset_id": id, "reason": reason }),
+        )
+        .await;
+    });
     let asset = fetch_asset(&state, id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -603,7 +612,7 @@ pub async fn write_off(
         user.id,
         "written_off",
         json!({
-            "reason": reason,
+            "reason": reason.clone(),
             "previous_status": asset.status,
             "previous_employee_id": asset.employee_id,
             "previous_department_id": asset.department_id,
@@ -614,6 +623,15 @@ pub async fn write_off(
     .map_err(ApiError::internal)?;
 
     tx.commit().await.map_err(ApiError::internal)?;
+    let pool = state.pool.clone();
+    tokio::spawn(async move {
+        crate::infra::notify::dispatch_event(
+            &pool,
+            "asset.written_off",
+            json!({ "asset_id": id, "reason": reason }),
+        )
+        .await;
+    });
     let asset = fetch_asset(&state, id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -670,6 +688,21 @@ pub async fn move_asset(
     .map_err(ApiError::internal)?;
 
     tx.commit().await.map_err(ApiError::internal)?;
+    let pool = state.pool.clone();
+    let from_location = asset.location_id;
+    let to_location = req.location_id;
+    tokio::spawn(async move {
+        crate::infra::notify::dispatch_event(
+            &pool,
+            "asset.moved",
+            json!({
+                "asset_id": id,
+                "from_location_id": from_location,
+                "to_location_id": to_location,
+            }),
+        )
+        .await;
+    });
     let asset = fetch_asset(&state, id)
         .await?
         .ok_or_else(ApiError::not_found)?;

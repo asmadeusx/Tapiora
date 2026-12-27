@@ -4,6 +4,10 @@
 	import { goto } from '$app/navigation';
 	import { auth, initTheme, loadMe, logout } from '$lib/auth.svelte.js';
 	import { initLanguage, t } from '$lib/i18n.svelte.js';
+	import ConfirmHost from '$lib/ConfirmHost.svelte';
+	import NotificationsBell from '$lib/NotificationsBell.svelte';
+	import SearchPalette from '$lib/SearchPalette.svelte';
+	import Toasts from '$lib/Toasts.svelte';
 
 	let { children } = $props();
 	const isEmployee = $derived(auth.user?.role === 'employee');
@@ -19,6 +23,8 @@
 		await goto('/login');
 	}
 </script>
+
+<a class="skip-link" href="#main-content">{t('skip_to_content')}</a>
 
 <div class="bg-orbs" aria-hidden="true">
 	<div class="orb orb-a"></div>
@@ -40,12 +46,20 @@
 			{/if}
 			<a class="nav-link" href="/assets">{t('nav_assets')}</a>
 			{#if !isEmployee}
+				<a class="nav-link" href="/licenses">{t('nav_licenses')}</a>
+				<a class="nav-link" href="/inventory">{t('nav_inventory')}</a>
 				<a class="nav-link" href="/labels">{t('nav_labels')}</a>
 				<a class="nav-link" href="/reports">{t('nav_reports')}</a>
 			{/if}
 			<a class="nav-link" href="/profile">{t('nav_profile')}</a>
 			{#if auth.user.role === 'admin'}
 				<a class="nav-link" href="/admin/users">{t('nav_users')}</a>
+				<a class="nav-link" href="/admin/settings">{t('nav_settings')}</a>
+				<a class="nav-link" href="/admin/audit">{t('nav_audit')}</a>
+			{/if}
+			{#if !isEmployee}
+				<SearchPalette />
+				<NotificationsBell />
 			{/if}
 			<button class="button-ghost" type="button" onclick={handleLogout}>{t('nav_logout')}</button>
 		{:else}
@@ -54,4 +68,6 @@
 	</div>
 </header>
 
-{@render children()}
+<div id="main-content">{@render children()}</div>
+<Toasts />
+<ConfirmHost />

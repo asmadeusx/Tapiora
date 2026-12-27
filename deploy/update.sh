@@ -103,6 +103,7 @@ as_root tar -xzf "${INSTALL_DIR}/frontend.tar.gz" -C "${INSTALL_DIR}/static.new"
 as_root rm -f "${INSTALL_DIR}/frontend.tar.gz"
 
 # All downloads succeeded; commit the new release.
+as_root mkdir -p "${INSTALL_DIR}/data/attachments"
 as_root sed -i "s/^VERSION=.*/VERSION=${TAG}/" "$ENV_FILE"
 for file in docker-compose.yml Caddyfile backup.sh; do
     as_root mv "${INSTALL_DIR}/${file}.tmp" "${INSTALL_DIR}/${file}"
