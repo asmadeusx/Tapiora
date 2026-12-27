@@ -5,6 +5,20 @@
 
 ## [Unreleased]
 
+## [v0.9.0] - 2026-12-27
+
+### Added
+
+- TBD
+
+
+## [v0.9.0] - 2026-12-27
+
+### Added
+
+- PWA: `manifest.json`, иконки 192×192 и 512×512, `theme-color`, apple/mobile meta-теги.
+- Мобильная адаптация: безопасные отступы (safe-area), модальные окна снизу экрана, крупные поля и кнопки (thumb-зона), закреплённая панель действий в карточке актива, адаптивные фильтры и таблицы.
+
 ## [v0.8.0] - 2026-12-27
 
 ### Added
@@ -105,6 +119,7 @@
 - GitHub Actions: CI, release (multi-arch backend image + frontend bundle), GitHub Pages.
 - `scripts/bump-version.ps1`, лендинг-заглушка, README, SECURITY, CHANGELOG.
 
+[v0.9.0]: https://github.com/asmadeusx/tapiora/compare/v0.8.0...v0.9.0
 [v0.8.0]: https://github.com/asmadeusx/tapiora/compare/v0.7.1...v0.8.0
 [v0.7.1]: https://github.com/asmadeusx/tapiora/compare/v0.7.0...v0.7.1
 [v0.7.0]: https://github.com/asmadeusx/tapiora/compare/v0.6.0...v0.7.0

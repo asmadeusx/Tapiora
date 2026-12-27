@@ -1,0 +1,26 @@
+{
+	"name": "Tapiora — IT-система учёта активов",
+	"short_name": "Tapiora",
+	"description": "Учёт IT-активов с иерархией локаций и QR-наклейками",
+	"lang": "ru",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"orientation": "portrait-primary",
+	"background_color": "#070b18",
+	"theme_color": "#070b18",
+	"icons": [
+		{
+			"src": "/icons/tapiora-192.png",
+			"sizes": "192x192",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "/icons/tapiora-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "any maskable"
+		}
+	]
+}
