@@ -130,7 +130,7 @@
 				<div class="alert alert-error">{error}</div>
 			{/if}
 
-			<form class="filter-panel" onsubmit={applySearch}>
+			<form class="filter-panel labels-filter" onsubmit={applySearch}>
 				<label class="filter-search">
 					{t('assets_search')}
 					<input
