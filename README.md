@@ -3,10 +3,10 @@
 > IT asset management system with QR labels, hierarchical locations, and mobile-first UI. Rust + PostgreSQL + SvelteKit.
 
 [![CI](https://github.com/asmadeusx/tapiora/actions/workflows/ci.yml/badge.svg)](https://github.com/asmadeusx/tapiora/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.9.0)
+![Version](https://img.shields.io/badge/version-v0.10.0)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-**Версия:** v0.9.0 (pre-release, Срез 8 — Мобильный опыт и PWA)
+**Версия:** v0.10.0 (pre-release, Срез 9 — Backup и восстановление)
 
 ## Возможности
 
@@ -77,7 +77,7 @@ npm run build
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/asmadeusx/tapiora/main/deploy/install.sh \
-  | sudo bash -s -- --yes --base-url=https://tapiora.office --version=v0.9.0
+  | sudo bash -s -- --yes --base-url=https://tapiora.office --version=v0.10.0
 ```
 
 Сейчас в `deploy/install.sh` реализованы шаги 0–4 (preflight, Docker, каталоги, секреты, конфиги) с resume через `/opt/tapiora/.install-state.json`.

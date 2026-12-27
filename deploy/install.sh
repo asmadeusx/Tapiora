@@ -198,7 +198,9 @@ step2_dirs() {
         "$INSTALL_DIR/data/backups" \
         "$INSTALL_DIR/static" \
         "$INSTALL_DIR/caddy_data" \
-        "$INSTALL_DIR/caddy_config"
+        "$INSTALL_DIR/caddy_config" \
+        "$INSTALL_DIR/ssh"
+    as_root chmod 700 "$INSTALL_DIR/ssh"
 
     step_finish 2 "create directories"
 }

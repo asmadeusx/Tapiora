@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+## [v0.10.0] - 2026-12-27
+
+### Added
+
+- Backup «по уму»: `BACKUP_KEEP` (ротация 14), `BACKUP_REMOTE` (`rsync` + `openssh-client`), каталог `/opt/tapiora/ssh` для ключей.
+- Healthcheck backup-контейнера: дамп и метка `last_success` не старше 26 часов.
+- Документация восстановления из дампа (`docs/deployment.md`): штатное восстановление, безопасная проверка во временной БД, rsync и healthcheck.
+- `backup.sh` с `umask 077` (дампы доступны только root).
+
 ## [v0.9.0] - 2026-12-27
 
 ### Added
@@ -119,6 +128,7 @@
 - GitHub Actions: CI, release (multi-arch backend image + frontend bundle), GitHub Pages.
 - `scripts/bump-version.ps1`, лендинг-заглушка, README, SECURITY, CHANGELOG.
 
+[v0.10.0]: https://github.com/asmadeusx/tapiora/compare/v0.9.0...v0.10.0
 [v0.9.0]: https://github.com/asmadeusx/tapiora/compare/v0.8.0...v0.9.0
 [v0.8.0]: https://github.com/asmadeusx/tapiora/compare/v0.7.1...v0.8.0
 [v0.7.1]: https://github.com/asmadeusx/tapiora/compare/v0.7.0...v0.7.1

@@ -18,7 +18,7 @@ services:
       start_period: 10s
 
   backend:
-    image: ghcr.io/asmadeusx/tapiora-backend:${VERSION:-v0.8.0}
+    image: ghcr.io/asmadeusx/tapiora-backend:${VERSION:-v0.10.0}
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://tapiora:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/tapiora
@@ -73,6 +73,7 @@ services:
     volumes:
       - /opt/tapiora/backup.sh:/usr/local/bin/backup.sh:ro
       - /opt/tapiora/data/backups:/backups
+      - /opt/tapiora/ssh:/root/.ssh:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -81,7 +82,7 @@ services:
       - |
         set -e
         for attempt in 1 2 3 4 5; do
-          apk add --no-cache postgresql16-client rsync tzdata >/dev/null 2>&1 && break
+          apk add --no-cache postgresql16-client rsync tzdata openssh-client >/dev/null 2>&1 && break
           sleep 4
         done
         apk info -e postgresql16-client >/dev/null || { echo "failed to install backup packages" >&2; exit 1; }
@@ -89,8 +90,12 @@ services:
         /bin/sh /usr/local/bin/backup.sh
         exec crond -f -l 2
     healthcheck:
-      test: ["CMD-SHELL", "test -f /backups/last_success -a -n \"$$(find /backups -maxdepth 1 -name '*.dump' -mmin -1560)\""]
-      interval: 1h
+      test:
+        [
+          "CMD-SHELL",
+          "test -f /backups/last_success && find /backups -maxdepth 1 -name 'tapiora_*.dump' -mmin -1560 | grep -q . && find /backups -maxdepth 1 -name last_success -mmin -1560 | grep -q ."
+        ]
+      interval: 30m
       timeout: 10s
       retries: 2
       start_period: 2m

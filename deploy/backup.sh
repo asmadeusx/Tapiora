@@ -1,6 +1,7 @@
 #!/bin/sh
 # Tapiora PostgreSQL backup: pg_dump -Fc + rotation + optional rsync.
 set -eu
+umask 077
 
 PGHOST="${PGHOST:-postgres}"
 PGPORT="${PGPORT:-5432}"
