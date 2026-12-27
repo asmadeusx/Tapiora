@@ -217,7 +217,7 @@
 			</form>
 		</div>
 		<div class="card narrow">
-			<div class="detail-head">
+			<div class="detail-head sessions-head">
 				<h2>{t('sessions_title')}</h2>
 				<button class="button-ghost" type="button" onclick={revokeOtherSessions} disabled={sessions.length <= 1}>
 					{t('sessions_revoke_others')}

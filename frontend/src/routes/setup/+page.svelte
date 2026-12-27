@@ -33,10 +33,37 @@
 		return invFormat === 'with_org_code' ? `#FP${digits}` : `#${digits}`;
 	});
 
+	const steps = $derived([
+		{ number: 1, title: t('setup_step1_title') },
+		{ number: 2, title: t('setup_step2_title') },
+		{ number: 3, title: t('setup_step3_title') },
+		{ number: 4, title: t('setup_step4_title') },
+		{ number: 5, title: t('setup_step5_title') },
+		{ number: 6, title: t('setup_step6_title') },
+		{ number: 7, title: t('setup_step7_title') }
+	]);
+
+	/**
+	 * @param {number} value
+	 * @param {boolean} [syncHash]
+	 */
+	function setStep(value, syncHash = true) {
+		if (value < 1 || value > 7) return;
+		submitError = '';
+		step = value;
+		if (syncHash && typeof window !== 'undefined') {
+			window.history.replaceState(null, '', `#setup-step-${value}`);
+		}
+	}
+
 	onMount(async () => {
 		try {
 			const status = await api('/api/setup/status');
 			phase = status.needs_setup ? 'needs_setup' : 'ready';
+			if (status.needs_setup && typeof window !== 'undefined') {
+				const match = /^#setup-step-([1-7])$/.exec(window.location.hash);
+				if (match) step = Number(match[1]);
+			}
 		} catch (err) {
 			errorMessage = err instanceof Error ? err.message : String(err);
 			phase = 'error';
@@ -72,12 +99,11 @@
 
 	function next() {
 		if (!validateStep()) return;
-		step += 1;
+		setStep(step + 1);
 	}
 
 	function back() {
-		submitError = '';
-		step -= 1;
+		setStep(step - 1);
 	}
 
 	async function finish() {
@@ -140,11 +166,25 @@
 				<a class="button" href="/login">{t('setup_go_login')}</a>
 			</div>
 		{:else}
-			<div class="steps">
-				{#each [1, 2, 3, 4, 5, 6, 7] as s}
-					<span class={step === s ? 'step-dot active' : 'step-dot'}>{s}</span>
+			<nav class="steps" aria-label={t('setup_title')}>
+				{#each steps as item (item.number)}
+					<a
+						href={`#setup-step-${item.number}`}
+						class={step === item.number ? 'step-dot active' : 'step-dot'}
+						aria-current={step === item.number ? 'step' : undefined}
+						title={item.title}
+						onclick={(event) => {
+							event.preventDefault();
+							setStep(item.number);
+						}}
+					>
+						<span class="step-number">{item.number}</span>
+						{#if step === item.number}
+							<span class="step-label">{item.title}</span>
+						{/if}
+					</a>
 				{/each}
-			</div>
+			</nav>
 
 			{#if submitError}
 				<div class="alert alert-error">{submitError}</div>
@@ -154,7 +194,7 @@
 				<h2>{t('setup_step1_title')}</h2>
 				<p>{t('setup_step1_text')}</p>
 				<div class="actions">
-					<button type="button" onclick={() => (step = 2)}>{t('setup_step1_start')}</button>
+					<button type="button" onclick={() => setStep(2)}>{t('setup_step1_start')}</button>
 				</div>
 			{:else if step === 2}
 				<h2>{t('setup_step2_title')}</h2>

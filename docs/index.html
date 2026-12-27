@@ -291,7 +291,8 @@
 			.quickstart { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); gap: 1.2rem; padding: 1.6rem; align-items: center; }
 			.quickstart h3 { margin: 0 0 0.5rem; font-size: 1.2rem; }
 			.quickstart p { margin: 0; color: var(--muted); font-size: 0.92rem; }
-			.quickstart .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.1rem; }
+			.quickstart .actions { display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem; margin-top: 1.1rem; }
+			.quickstart .actions-row { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 			.code-wrap { position: relative; border-radius: 1rem; border: 1px solid var(--border); background: rgba(4, 7, 18, 0.78); overflow: hidden; }
 			.code-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 0.75rem; }
 			.copy-btn { border: 1px solid var(--border); background: rgba(255, 255, 255, 0.05); color: var(--text-soft); border-radius: 0.55rem; padding: 0.22rem 0.55rem; font: inherit; font-size: 0.72rem; cursor: pointer; transition: background 0.2s ease, border-color 0.2s ease; }
@@ -551,8 +552,10 @@
 						<p>Нужен Debian/Ubuntu с root/sudo, Docker и 2 ГБ RAM. Установщик поддерживает resume и не требует ручной настройки PostgreSQL.</p>
 						<div class="actions">
 							<a class="btn btn-primary" href="deployment.md">Руководство по развёртыванию</a>
-							<a class="btn btn-ghost" href="https://github.com/asmadeusx/tapiora/blob/main/README.md" target="_blank" rel="noopener">README (RU)</a>
-							<a class="btn btn-ghost" href="https://github.com/asmadeusx/tapiora/blob/main/README_EN.md" target="_blank" rel="noopener">README (EN)</a>
+							<div class="actions-row">
+								<a class="btn btn-ghost" href="https://github.com/asmadeusx/tapiora/blob/main/README.md" target="_blank" rel="noopener">README (RU)</a>
+								<a class="btn btn-ghost" href="https://github.com/asmadeusx/tapiora/blob/main/README_EN.md" target="_blank" rel="noopener">README (EN)</a>
+							</div>
 						</div>
 					</div>
 					<div>

@@ -747,7 +747,7 @@
 							<th><button class="th-btn" type="button" onclick={() => toggleSort('location')}>{t('assets_location')}{arrow('location')}</button></th>
 							<th><button class="th-btn" type="button" onclick={() => toggleSort('employee')}>{t('assets_responsible')}{arrow('employee')}</button></th>
 							<th><button class="th-btn" type="button" onclick={() => toggleSort('inventory_number')}>{t('assets_inventory_number')}{arrow('inventory_number')}</button></th>
-							<th><button class="th-btn" type="button" onclick={() => toggleSort('warranty_until')}>{t('assets_warranty_until')}{arrow('warranty_until')}</button></th>
+							<th class="warranty-cell"><button class="th-btn" type="button" onclick={() => toggleSort('warranty_until')}>{t('assets_warranty_until')}{arrow('warranty_until')}</button></th>
 							<th class="no-print">{t('assets_actions')}</th>
 						</tr>
 					</thead>
@@ -771,7 +771,7 @@
 								<td>{asset.location_name}</td>
 								<td>{asset.employee_name || asset.department_name || '—'}</td>
 								<td>{asset.inventory_number || '—'}</td>
-								<td>{formatDate(asset.warranty_until)}</td>
+								<td class="warranty-cell">{formatDate(asset.warranty_until)}</td>
 								<td class="no-print">
 									<div class="actions">
 										<a class="button button-ghost" href={`/assets/${asset.id}`} onclick={() => rememberScroll(asset)}>{t('assets_open')}</a>
