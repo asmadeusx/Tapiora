@@ -9,6 +9,7 @@ use crate::infra::config::Config;
 mod asset_actions;
 mod assets;
 mod auth;
+mod dashboard;
 mod employees;
 mod error;
 mod health;
@@ -124,6 +125,7 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/assets/{id}/actions/move",
             post(asset_actions::move_asset),
         )
+        .route("/api/v1/dashboard", get(dashboard::dashboard))
         .route("/api/v1/reports/what-who", get(reports::what_who))
         .route(
             "/api/v1/reports/what-departments",

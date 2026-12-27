@@ -1,7 +1,7 @@
 import { api } from './api.js';
 import { setLanguage, ui } from './i18n.svelte.js';
 
-/** @typedef {{ id: string, email: string, full_name: string | null, role: 'admin' | 'readonly', theme: 'light' | 'dark' | 'system', language: 'ru' | 'en' }} User */
+/** @typedef {{ id: string, email: string, full_name: string | null, role: 'admin' | 'readonly', theme: 'light' | 'dark' | 'system', language: 'ru' | 'en', dashboard_mode: 'minimal' | 'detailed' }} User */
 
 export const auth = $state(/** @type {{ user: User | null, loaded: boolean }} */ ({ user: null, loaded: false }));
 
@@ -63,7 +63,7 @@ export async function logout() {
 }
 
 /**
- * @param {{ email?: string, full_name?: string, theme?: string, language?: string }} data
+ * @param {{ email?: string, full_name?: string, theme?: string, language?: string, dashboard_mode?: string }} data
  */
 export async function updateProfile(data) {
 	const payload = await api('/api/v1/auth/me', { method: 'PUT', body: data });

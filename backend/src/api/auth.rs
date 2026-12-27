@@ -97,6 +97,7 @@ pub struct CurrentUser {
     pub role: String,
     pub theme: String,
     pub language: String,
+    pub dashboard_mode: String,
 }
 
 impl CurrentUser {
@@ -116,6 +117,7 @@ impl CurrentUser {
             "role": self.role,
             "theme": self.theme,
             "language": self.language,
+            "dashboard_mode": self.dashboard_mode,
         })
     }
 }
@@ -132,7 +134,7 @@ impl FromRequestParts<AppState> for CurrentUser {
         let token_hash = hash_token(&token);
 
         let row = sqlx::query(
-            "SELECT s.id AS session_id, u.id, u.email, u.full_name, u.role, u.theme, u.language, u.is_active
+            "SELECT s.id AS session_id, u.id, u.email, u.full_name, u.role, u.theme, u.language, u.dashboard_mode, u.is_active
              FROM sessions s
              JOIN users u ON u.id = s.user_id
              WHERE s.token_hash = $1 AND s.expires_at > now()",
@@ -168,6 +170,7 @@ impl FromRequestParts<AppState> for CurrentUser {
             role: row.try_get("role").map_err(ApiError::internal)?,
             theme: row.try_get("theme").map_err(ApiError::internal)?,
             language: row.try_get("language").map_err(ApiError::internal)?,
+            dashboard_mode: row.try_get("dashboard_mode").map_err(ApiError::internal)?,
         })
     }
 }
@@ -310,7 +313,7 @@ pub async fn login(
 
     let email = req.email.trim().to_lowercase();
     let row = sqlx::query(
-        "SELECT id, email, full_name, role, theme, language, password_hash, is_active
+        "SELECT id, email, full_name, role, theme, language, dashboard_mode, password_hash, is_active
          FROM users WHERE lower(email) = $1",
     )
     .bind(&email)
@@ -356,6 +359,7 @@ pub async fn login(
         "role": row.try_get::<String, _>("role").map_err(ApiError::internal)?,
         "theme": row.try_get::<String, _>("theme").map_err(ApiError::internal)?,
         "language": row.try_get::<String, _>("language").map_err(ApiError::internal)?,
+        "dashboard_mode": row.try_get::<String, _>("dashboard_mode").map_err(ApiError::internal)?,
     });
 
     Ok(data_response(json!({ "data": user }), Some(cookie)))
@@ -388,6 +392,7 @@ pub struct UpdateProfileRequest {
     full_name: Option<String>,
     theme: Option<String>,
     language: Option<String>,
+    dashboard_mode: Option<String>,
 }
 
 pub async fn update_me(
@@ -422,15 +427,24 @@ pub async fn update_me(
         return Err(ApiError::validation("Invalid language"));
     }
 
+    let dashboard_mode = req
+        .dashboard_mode
+        .unwrap_or_else(|| user.dashboard_mode.clone());
+    if !matches!(dashboard_mode.as_str(), "minimal" | "detailed") {
+        return Err(ApiError::validation("Invalid dashboard mode"));
+    }
+
     let result = sqlx::query(
         "UPDATE users
-         SET email = $1, full_name = $2, theme = $3, language = $4, updated_at = now()
-         WHERE id = $5",
+         SET email = $1, full_name = $2, theme = $3, language = $4,
+             dashboard_mode = $5, updated_at = now()
+         WHERE id = $6",
     )
     .bind(&email)
     .bind(&full_name)
     .bind(&theme)
     .bind(&language)
+    .bind(&dashboard_mode)
     .bind(user.id)
     .execute(&state.pool)
     .await;
@@ -451,6 +465,7 @@ pub async fn update_me(
             "role": user.role,
             "theme": theme,
             "language": language,
+            "dashboard_mode": dashboard_mode,
         }
     })))
 }

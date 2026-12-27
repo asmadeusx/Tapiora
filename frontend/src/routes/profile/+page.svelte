@@ -8,6 +8,7 @@
 	let fullName = $state('');
 	let theme = $state('system');
 	let language = $state('ru');
+	let dashboardMode = $state('minimal');
 	let initialized = $state(false);
 
 	let profileError = $state('');
@@ -30,6 +31,7 @@
 			fullName = auth.user.full_name ?? '';
 			theme = auth.user.theme;
 			language = auth.user.language;
+			dashboardMode = auth.user.dashboard_mode ?? 'minimal';
 			initialized = true;
 		}
 	});
@@ -45,7 +47,8 @@
 				email: email.trim(),
 				full_name: fullName,
 				theme,
-				language
+				language,
+				dashboard_mode: dashboardMode
 			});
 			setLanguage(/** @type {'ru' | 'en'} */ (language));
 			profileInfo = t('profile_saved');
@@ -122,6 +125,13 @@
 					<select bind:value={language}>
 						<option value="ru">Русский</option>
 						<option value="en">English</option>
+					</select>
+				</label>
+				<label>
+					{t('profile_dashboard_mode')}
+					<select bind:value={dashboardMode}>
+						<option value="minimal">{t('dashboard_minimal')}</option>
+						<option value="detailed">{t('dashboard_detailed')}</option>
 					</select>
 				</label>
 				<div class="actions">

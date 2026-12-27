@@ -1,5 +1,6 @@
 <script>
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { api } from '$lib/api.js';
 	import { auth } from '$lib/auth.svelte.js';
 	import { ASSET_STATUSES, ASSET_TYPES, formatDate } from '$lib/format.js';
@@ -137,7 +138,20 @@
 		} catch {
 			// options are optional for rendering the list
 		}
+		const params = page.url.searchParams;
+		if (params.get('location_id')) locationFilter = params.get('location_id') ?? '';
+		if (params.get('type')) typeFilter = params.get('type') ?? '';
+		if (params.get('status')) statusFilter = params.get('status') ?? '';
+		if (params.get('employee_id')) employeeFilter = params.get('employee_id') ?? '';
+		if (params.get('department_id')) departmentFilter = params.get('department_id') ?? '';
+		if (params.get('q')) {
+			query = params.get('q') ?? '';
+			appliedQuery = query.trim();
+		}
 		await loadAssets();
+		if (params.get('new') === '1' && isAdmin) {
+			openCreate();
+		}
 	}
 
 	async function loadAssets() {
