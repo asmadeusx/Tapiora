@@ -222,13 +222,16 @@
 	<title>{asset ? asset.name : t('assets_card_title')} — Tapiora</title>
 </svelte:head>
 
-<main>
+<main class="asset-detail-page">
 	<div class="card">
-		<p>
+		<p class="no-print">
 			<a href="/assets">{t('assets_back')}</a>
-			{#if asset}
+			{#if asset && auth.user?.role !== 'employee'}
 				· <a href={`/labels?asset=${asset.id}`}>{t('nav_labels')}</a>
 			{/if}
+			· <button class="button-ghost print-inline" type="button" onclick={() => window.print()}>
+				{t('assets_print')}
+			</button>
 		</p>
 		{#if loading}
 			<p class="muted">{t('common_loading')}</p>
@@ -246,6 +249,9 @@
 						<span class="type-badge">{typeLabel(asset.type)}</span>
 						<span class="type-badge">{statusLabel(asset.status)}</span>
 					</div>
+				</div>
+				<div class="asset-card-qr">
+					<img src={`/api/v1/assets/${asset.id}/qr.png`} alt={asset.short_code} loading="lazy" />
 				</div>
 			</div>
 

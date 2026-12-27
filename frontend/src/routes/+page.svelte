@@ -59,6 +59,10 @@
 			goto('/login', { replaceState: true });
 			return;
 		}
+		if (auth.user.role === 'employee') {
+			goto('/assets', { replaceState: true });
+			return;
+		}
 		if (!started) {
 			started = true;
 			void loadDashboard();

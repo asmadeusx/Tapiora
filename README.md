@@ -3,14 +3,14 @@
 > IT asset management system with QR labels, hierarchical locations, and mobile-first UI. Rust + PostgreSQL + SvelteKit.
 
 [![CI](https://github.com/asmadeusx/tapiora/actions/workflows/ci.yml/badge.svg)](https://github.com/asmadeusx/tapiora/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.12.4)
+![Version](https://img.shields.io/badge/version-v1.0.0)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-**Версия:** v0.12.4 (pre-release, Срез 10 — Установщик, обновление и удаление)
+**Версия:** v1.0.0 (stable)
 
 ## Возможности
 
-- Вход по email, сессии в БД, роли `admin`/`readonly`, мастер первой настройки, профиль (тема, язык), сброс пароля и email-очередь.
+- Вход по email, сессии в БД, роли `admin`/`readonly`/`employee` (сотрудник видит свои и отдельские активы), мастер первой настройки, профиль (тема, язык, режим главной), сброс пароля и email-очередь.
 - Сотрудники: список с поиском, сортировкой и пагинацией, привязка к отделам, создание/редактирование/деактивация.
 - Локации: единое дерево всех типов, создание/редактирование/перемещение, запрет циклов и деактивация с проверкой детей и активов.
 - Активы: список с фильтрами (тип, статус, локация рекурсивно, сотрудник, отдел, гарантия, поиск), карточка, генерация инвентарных номеров и `short_code`, роут `/a/{code}`.
@@ -19,6 +19,8 @@
 - QR-наклейки: генерация QR на backend, печать на термопринтере (58×40, 70×40) и A4-сетках (3×8, 4×6).
 - Мобильный опыт: адаптивная вёрстка, крупные элементы управления, PWA-манифест и иконки.
 - Дашборд: KPI, плитки разделов, дерево локаций, «требует внимания» и последние события; режимы «Минимальный»/«Подробный» в профиле.
+- Выбор валюты стоимости, печатная карточка актива, ежедневные email-уведомления о гарантиях администраторам.
+- Полный установщик, обновление и удаление: `install.sh`, `update.sh`, `uninstall.sh`, systemd unit, healthcheck бэкапов и документация восстановления.
 - Иерархия локаций «группа компаний → юрлицо → офис → кабинет → отдел → рабочее место».
 - Учёт активов (ноутбуки, ПК, мониторы, серверы и т.д.), сотрудники, отделы.
 - QR-наклейки и мобильный веб-интерфейс.
@@ -78,7 +80,7 @@ npm run build
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/asmadeusx/tapiora/main/deploy/install.sh \
-  | sudo bash -s -- --yes --base-url=https://tapiora.office --version=v0.12.4
+  | sudo bash -s -- --yes --base-url=https://tapiora.office --version=v1.0.0
 ```
 
 Сейчас в `deploy/install.sh` реализованы шаги 0–4 (preflight, Docker, каталоги, секреты, конфиги) с resume через `/opt/tapiora/.install-state.json`.

@@ -411,33 +411,35 @@
 					{/each}
 				</select>
 			</label>
-			<label>
-				{t('assets_location')}
-				<select bind:value={locationFilter} onchange={onLocationFilterChange}>
-					<option value="">{t('assets_all_locations')}</option>
-					{#each locationOptions as loc (loc.id)}
-						<option value={loc.id}>{'— '.repeat(loc.depth)}{loc.name}</option>
-					{/each}
-				</select>
-			</label>
-			<label>
-				{t('assets_employee')}
-				<select bind:value={employeeFilter} onchange={applyFilters}>
-					<option value="">{t('assets_all_employees')}</option>
-					{#each filteredEmployees as emp (emp.id)}
-						<option value={emp.id}>{emp.name}</option>
-					{/each}
-				</select>
-			</label>
-			<label>
-				{t('assets_department')}
-				<select bind:value={departmentFilter} onchange={applyFilters}>
-					<option value="">{t('assets_all_departments')}</option>
-					{#each filteredDepartments as dept (dept.id)}
-						<option value={dept.id}>{dept.name}</option>
-					{/each}
-				</select>
-			</label>
+			{#if auth.user?.role !== 'employee'}
+				<label>
+					{t('assets_location')}
+					<select bind:value={locationFilter} onchange={onLocationFilterChange}>
+						<option value="">{t('assets_all_locations')}</option>
+						{#each locationOptions as loc (loc.id)}
+							<option value={loc.id}>{'— '.repeat(loc.depth)}{loc.name}</option>
+						{/each}
+					</select>
+				</label>
+				<label>
+					{t('assets_employee')}
+					<select bind:value={employeeFilter} onchange={applyFilters}>
+						<option value="">{t('assets_all_employees')}</option>
+						{#each filteredEmployees as emp (emp.id)}
+							<option value={emp.id}>{emp.name}</option>
+						{/each}
+					</select>
+				</label>
+				<label>
+					{t('assets_department')}
+					<select bind:value={departmentFilter} onchange={applyFilters}>
+						<option value="">{t('assets_all_departments')}</option>
+						{#each filteredDepartments as dept (dept.id)}
+							<option value={dept.id}>{dept.name}</option>
+						{/each}
+					</select>
+				</label>
+			{/if}
 			<label>
 				{t('assets_warranty_until')}
 				<select bind:value={warrantyFilter} onchange={applyFilters}>
@@ -646,6 +648,9 @@
 							{t('assets_currency')}
 							<select bind:value={form.cost_currency}>
 								<option value="RUB">RUB</option>
+								<option value="USD">USD</option>
+								<option value="EUR">EUR</option>
+								<option value="CNY">CNY</option>
 							</select>
 						</label>
 					</div>

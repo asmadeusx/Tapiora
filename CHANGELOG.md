@@ -5,6 +5,20 @@
 
 ## [Unreleased]
 
+## [v1.0.0] - 2026-12-27
+
+### Added
+
+- Роль `employee`: привязка пользователя к сотруднику (`users.employee_id`), сотрудник видит только свои активы, активы своего отдела и закреплённые за его рабочим местом; разделы отчётов/дашборда и мутации закрыты.
+- Выбор валюты стоимости актива в UI (RUB, USD, EUR, CNY).
+- Уведомления о гарантиях: ежедневный email-дайджест администраторам по активам с истекающей гарантией (порог из `warranty_notify_days`, очередь `email_outbox`, защита от повторной отправки).
+- Печатная карточка актива: QR-код в карточке, кнопка «Печать», print-стили; ссылка на печать наклеек.
+- Управление пользователями: выбор роли `employee` и привязка сотрудника при создании пользователя.
+
+### Changed
+
+- Стабильный релиз `v1.0.0`: контейнер backend публикуется с тегом `latest` (для `v1.0.0+`), GitHub Release без флага prerelease.
+
 ## [v0.12.4] - 2026-12-27
 
 ### Fixed
@@ -173,6 +187,7 @@
 - GitHub Actions: CI, release (multi-arch backend image + frontend bundle), GitHub Pages.
 - `scripts/bump-version.ps1`, лендинг-заглушка, README, SECURITY, CHANGELOG.
 
+[v1.0.0]: https://github.com/asmadeusx/tapiora/compare/v0.12.4...v1.0.0
 [v0.12.4]: https://github.com/asmadeusx/tapiora/compare/v0.12.3...v0.12.4
 [v0.12.3]: https://github.com/asmadeusx/tapiora/compare/v0.12.2...v0.12.3
 [v0.12.2]: https://github.com/asmadeusx/tapiora/compare/v0.12.1...v0.12.2

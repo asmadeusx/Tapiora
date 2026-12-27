@@ -98,6 +98,8 @@ pub struct CurrentUser {
     pub theme: String,
     pub language: String,
     pub dashboard_mode: String,
+    pub employee_id: Option<Uuid>,
+    pub employee_department_id: Option<Uuid>,
 }
 
 impl CurrentUser {
@@ -118,6 +120,7 @@ impl CurrentUser {
             "theme": self.theme,
             "language": self.language,
             "dashboard_mode": self.dashboard_mode,
+            "employee_id": self.employee_id,
         })
     }
 }
@@ -134,9 +137,12 @@ impl FromRequestParts<AppState> for CurrentUser {
         let token_hash = hash_token(&token);
 
         let row = sqlx::query(
-            "SELECT s.id AS session_id, u.id, u.email, u.full_name, u.role, u.theme, u.language, u.dashboard_mode, u.is_active
+            "SELECT s.id AS session_id, u.id, u.email, u.full_name, u.role, u.theme,
+                    u.language, u.dashboard_mode, u.employee_id,
+                    e.department_id AS employee_department_id, u.is_active
              FROM sessions s
              JOIN users u ON u.id = s.user_id
+             LEFT JOIN employees e ON e.id = u.employee_id
              WHERE s.token_hash = $1 AND s.expires_at > now()",
         )
         .bind(&token_hash)
@@ -171,6 +177,10 @@ impl FromRequestParts<AppState> for CurrentUser {
             theme: row.try_get("theme").map_err(ApiError::internal)?,
             language: row.try_get("language").map_err(ApiError::internal)?,
             dashboard_mode: row.try_get("dashboard_mode").map_err(ApiError::internal)?,
+            employee_id: row.try_get("employee_id").map_err(ApiError::internal)?,
+            employee_department_id: row
+                .try_get("employee_department_id")
+                .map_err(ApiError::internal)?,
         })
     }
 }
@@ -313,7 +323,8 @@ pub async fn login(
 
     let email = req.email.trim().to_lowercase();
     let row = sqlx::query(
-        "SELECT id, email, full_name, role, theme, language, dashboard_mode, password_hash, is_active
+        "SELECT id, email, full_name, role, theme, language, dashboard_mode, employee_id,
+                password_hash, is_active
          FROM users WHERE lower(email) = $1",
     )
     .bind(&email)
@@ -360,6 +371,7 @@ pub async fn login(
         "theme": row.try_get::<String, _>("theme").map_err(ApiError::internal)?,
         "language": row.try_get::<String, _>("language").map_err(ApiError::internal)?,
         "dashboard_mode": row.try_get::<String, _>("dashboard_mode").map_err(ApiError::internal)?,
+        "employee_id": row.try_get::<Option<Uuid>, _>("employee_id").map_err(ApiError::internal)?,
     });
 
     Ok(data_response(json!({ "data": user }), Some(cookie)))
@@ -466,6 +478,7 @@ pub async fn update_me(
             "theme": theme,
             "language": language,
             "dashboard_mode": dashboard_mode,
+            "employee_id": user.employee_id,
         }
     })))
 }

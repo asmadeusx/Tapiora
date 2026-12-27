@@ -251,11 +251,19 @@ async fn fetch_rows(
     Ok(data)
 }
 
+fn ensure_report_access(user: &CurrentUser) -> Result<(), ApiError> {
+    if user.role == "employee" {
+        return Err(ApiError::forbidden());
+    }
+    Ok(())
+}
+
 pub async fn what_who(
     State(state): State<AppState>,
-    _user: CurrentUser,
+    user: CurrentUser,
     Query(params): Query<ReportParams>,
 ) -> Result<Json<Value>, ApiError> {
+    ensure_report_access(&user)?;
     let rows = fetch_rows(&state, ReportKind::WhatWho, &params).await?;
     let total = rows.len();
     Ok(Json(json!({ "data": rows, "meta": { "total": total } })))
@@ -263,9 +271,10 @@ pub async fn what_who(
 
 pub async fn what_departments(
     State(state): State<AppState>,
-    _user: CurrentUser,
+    user: CurrentUser,
     Query(params): Query<ReportParams>,
 ) -> Result<Json<Value>, ApiError> {
+    ensure_report_access(&user)?;
     let rows = fetch_rows(&state, ReportKind::WhatDepartments, &params).await?;
     let total = rows.len();
     Ok(Json(json!({ "data": rows, "meta": { "total": total } })))
@@ -273,9 +282,10 @@ pub async fn what_departments(
 
 pub async fn warranty(
     State(state): State<AppState>,
-    _user: CurrentUser,
+    user: CurrentUser,
     Query(params): Query<ReportParams>,
 ) -> Result<Json<Value>, ApiError> {
+    ensure_report_access(&user)?;
     let rows = fetch_rows(&state, ReportKind::Warranty, &params).await?;
     let total = rows.len();
     Ok(Json(json!({ "data": rows, "meta": { "total": total } })))
@@ -291,9 +301,10 @@ fn cell_text(value: &Value) -> String {
 
 pub async fn export_xlsx(
     State(state): State<AppState>,
-    _user: CurrentUser,
+    user: CurrentUser,
     Query(params): Query<ExportParams>,
 ) -> Result<Response<Body>, ApiError> {
+    ensure_report_access(&user)?;
     let kind = match params.report.as_str() {
         "what-who" => ReportKind::WhatWho,
         "what-departments" => ReportKind::WhatDepartments,

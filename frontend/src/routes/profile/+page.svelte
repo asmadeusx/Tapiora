@@ -84,6 +84,13 @@
 			loading = false;
 		}
 	}
+
+	/** @param {string} role */
+	function roleLabel(role) {
+		if (role === 'admin') return t('role_admin');
+		if (role === 'employee') return t('role_employee');
+		return t('role_readonly');
+	}
 </script>
 
 <svelte:head>
@@ -94,7 +101,7 @@
 	{#if auth.user}
 		<div class="card narrow">
 			<h1>{t('profile_title')}</h1>
-			<p class="muted">{auth.user.email} В· {auth.user.role}</p>
+			<p class="muted">{auth.user.email} · {roleLabel(auth.user.role)}</p>
 
 			<h2>{t('profile_settings')}</h2>
 			{#if profileError}

@@ -74,8 +74,11 @@ fn collect_subtree(
 
 pub async fn dashboard(
     State(state): State<AppState>,
-    _user: CurrentUser,
+    user: CurrentUser,
 ) -> Result<Json<Value>, ApiError> {
+    if user.role == "employee" {
+        return Err(ApiError::forbidden());
+    }
     let summary_row = sqlx::query(
         "SELECT
             count(*)::bigint AS total_assets,

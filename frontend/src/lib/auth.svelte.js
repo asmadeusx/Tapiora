@@ -1,7 +1,7 @@
 import { api } from './api.js';
 import { setLanguage, ui } from './i18n.svelte.js';
 
-/** @typedef {{ id: string, email: string, full_name: string | null, role: 'admin' | 'readonly', theme: 'light' | 'dark' | 'system', language: 'ru' | 'en', dashboard_mode: 'minimal' | 'detailed' }} User */
+/** @typedef {{ id: string, email: string, full_name: string | null, role: 'admin' | 'readonly' | 'employee', employee_id?: string | null, theme: 'light' | 'dark' | 'system', language: 'ru' | 'en', dashboard_mode: 'minimal' | 'detailed' }} User */
 
 export const auth = $state(/** @type {{ user: User | null, loaded: boolean }} */ ({ user: null, loaded: false }));
 

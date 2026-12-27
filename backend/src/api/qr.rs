@@ -9,13 +9,14 @@ use image::{ImageFormat, Luma};
 use qrcode::{EcLevel, QrCode};
 use uuid::Uuid;
 
-use super::{ApiError, AppState, auth::CurrentUser};
+use super::{ApiError, AppState, assets::ensure_asset_visible, auth::CurrentUser};
 
 pub async fn asset_qr(
     State(state): State<AppState>,
-    _user: CurrentUser,
+    user: CurrentUser,
     Path(id): Path<Uuid>,
 ) -> Result<Response, ApiError> {
+    ensure_asset_visible(&state, &user, id).await?;
     let short_code: Option<String> =
         sqlx::query_scalar("SELECT short_code FROM assets WHERE id = $1")
             .bind(id)

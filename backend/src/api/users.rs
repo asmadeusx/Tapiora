@@ -20,12 +20,19 @@ fn user_json(row: &PgRow) -> Result<Value, sqlx::Error> {
         "email": row.try_get::<String, _>("email")?,
         "full_name": row.try_get::<Option<String>, _>("full_name")?,
         "role": row.try_get::<String, _>("role")?,
+        "employee_id": row.try_get::<Option<Uuid>, _>("employee_id")?,
+        "employee_name": row.try_get::<Option<String>, _>("employee_name")?,
         "theme": row.try_get::<String, _>("theme")?,
         "language": row.try_get::<String, _>("language")?,
         "is_active": row.try_get::<bool, _>("is_active")?,
         "created_at": row.try_get::<chrono::DateTime<chrono::Utc>, _>("created_at")?,
     }))
 }
+
+const USER_SELECT: &str = "SELECT u.id, u.email, u.full_name, u.role, u.employee_id,
+        e.full_name AS employee_name, u.theme, u.language, u.is_active, u.created_at
+ FROM users u
+ LEFT JOIN employees e ON e.id = u.employee_id";
 
 fn validate_email(email: &str) -> Result<String, ApiError> {
     let email = email.trim().to_lowercase();
@@ -36,11 +43,46 @@ fn validate_email(email: &str) -> Result<String, ApiError> {
 }
 
 fn validate_role(role: &str) -> Result<(), ApiError> {
-    if matches!(role, "admin" | "readonly") {
+    if matches!(role, "admin" | "readonly" | "employee") {
         Ok(())
     } else {
-        Err(ApiError::validation("Role must be admin or readonly"))
+        Err(ApiError::validation(
+            "Role must be admin, readonly or employee",
+        ))
     }
+}
+
+async fn validate_employee(state: &AppState, employee_id: Option<Uuid>) -> Result<(), ApiError> {
+    if let Some(employee_id) = employee_id {
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM employees WHERE id = $1 AND is_active = true)",
+        )
+        .bind(employee_id)
+        .fetch_one(&state.pool)
+        .await
+        .map_err(ApiError::internal)?;
+        if !exists {
+            return Err(ApiError::validation("Employee not found or inactive"));
+        }
+    }
+    Ok(())
+}
+
+fn validate_employee_role(role: &str, employee_id: Option<Uuid>) -> Result<(), ApiError> {
+    if role == "employee" && employee_id.is_none() {
+        return Err(ApiError::validation(
+            "Employee role requires an employee record",
+        ));
+    }
+    Ok(())
+}
+
+fn deserialize_optional_option<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
 }
 
 async fn hash_async(password: String) -> Result<String, ApiError> {
@@ -56,13 +98,11 @@ pub async fn list_users(
 ) -> Result<Json<Value>, ApiError> {
     user.require_admin()?;
 
-    let rows = sqlx::query(
-        "SELECT id, email, full_name, role, theme, language, is_active, created_at
-         FROM users ORDER BY created_at ASC",
-    )
-    .fetch_all(&state.pool)
-    .await
-    .map_err(ApiError::internal)?;
+    let sql = format!("{USER_SELECT} ORDER BY u.created_at ASC");
+    let rows = sqlx::query(&sql)
+        .fetch_all(&state.pool)
+        .await
+        .map_err(ApiError::internal)?;
 
     let mut data = Vec::with_capacity(rows.len());
     for row in &rows {
@@ -82,6 +122,7 @@ pub struct CreateUserRequest {
     password: String,
     full_name: Option<String>,
     role: String,
+    employee_id: Option<Uuid>,
 }
 
 pub async fn create_user(
@@ -93,6 +134,8 @@ pub async fn create_user(
 
     let email = validate_email(&req.email)?;
     validate_role(&req.role)?;
+    validate_employee_role(&req.role, req.employee_id)?;
+    validate_employee(&state, req.employee_id).await?;
     validate_password(&req.password).map_err(|msg| ApiError::bad_request("WEAK_PASSWORD", msg))?;
 
     let hash = hash_async(req.password).await?;
@@ -103,14 +146,15 @@ pub async fn create_user(
         .filter(|value| !value.is_empty());
 
     let result = sqlx::query(
-        "INSERT INTO users (id, email, password_hash, full_name, role)
-         VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO users (id, email, password_hash, full_name, role, employee_id)
+         VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(id)
     .bind(&email)
     .bind(&hash)
     .bind(&full_name)
     .bind(&req.role)
+    .bind(req.employee_id)
     .execute(&state.pool)
     .await;
 
@@ -122,14 +166,12 @@ pub async fn create_user(
         Err(err) => return Err(ApiError::internal(err)),
     }
 
-    let row = sqlx::query(
-        "SELECT id, email, full_name, role, theme, language, is_active, created_at
-         FROM users WHERE id = $1",
-    )
-    .bind(id)
-    .fetch_one(&state.pool)
-    .await
-    .map_err(ApiError::internal)?;
+    let sql = format!("{USER_SELECT} WHERE u.id = $1");
+    let row = sqlx::query(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await
+        .map_err(ApiError::internal)?;
 
     Ok(Json(
         json!({ "data": user_json(&row).map_err(ApiError::internal)? }),
@@ -141,6 +183,8 @@ pub struct UpdateUserRequest {
     full_name: Option<String>,
     role: Option<String>,
     is_active: Option<bool>,
+    #[serde(default, deserialize_with = "deserialize_optional_option")]
+    employee_id: Option<Option<Uuid>>,
 }
 
 pub async fn update_user(
@@ -152,7 +196,7 @@ pub async fn update_user(
     actor.require_admin()?;
 
     let row = sqlx::query(
-        "SELECT id, email, full_name, role, theme, language, is_active, created_at
+        "SELECT id, email, full_name, role, theme, language, employee_id, is_active, created_at
          FROM users WHERE id = $1",
     )
     .bind(id)
@@ -164,6 +208,7 @@ pub async fn update_user(
     let current_role: String = row.try_get("role").map_err(ApiError::internal)?;
     let current_active: bool = row.try_get("is_active").map_err(ApiError::internal)?;
     let current_full_name: Option<String> = row.try_get("full_name").map_err(ApiError::internal)?;
+    let current_employee: Option<Uuid> = row.try_get("employee_id").map_err(ApiError::internal)?;
 
     let new_role = req.role.unwrap_or(current_role);
     validate_role(&new_role)?;
@@ -179,6 +224,12 @@ pub async fn update_user(
         }
         None => current_full_name,
     };
+    let new_employee = match req.employee_id {
+        Some(value) => value,
+        None => current_employee,
+    };
+    validate_employee_role(&new_role, new_employee)?;
+    validate_employee(&state, new_employee).await?;
 
     if id == actor.id && (!new_active || new_role != "admin") {
         return Err(ApiError::bad_request(
@@ -189,12 +240,13 @@ pub async fn update_user(
 
     sqlx::query(
         "UPDATE users
-         SET full_name = $1, role = $2, is_active = $3, updated_at = now()
-         WHERE id = $4",
+         SET full_name = $1, role = $2, is_active = $3, employee_id = $4, updated_at = now()
+         WHERE id = $5",
     )
     .bind(&new_full_name)
     .bind(&new_role)
     .bind(new_active)
+    .bind(new_employee)
     .bind(id)
     .execute(&state.pool)
     .await
@@ -208,14 +260,12 @@ pub async fn update_user(
             .map_err(ApiError::internal)?;
     }
 
-    let row = sqlx::query(
-        "SELECT id, email, full_name, role, theme, language, is_active, created_at
-         FROM users WHERE id = $1",
-    )
-    .bind(id)
-    .fetch_one(&state.pool)
-    .await
-    .map_err(ApiError::internal)?;
+    let sql = format!("{USER_SELECT} WHERE u.id = $1");
+    let row = sqlx::query(&sql)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await
+        .map_err(ApiError::internal)?;
 
     Ok(Json(
         json!({ "data": user_json(&row).map_err(ApiError::internal)? }),

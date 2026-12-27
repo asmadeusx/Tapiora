@@ -1,10 +1,12 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
+use chrono::Utc;
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor, message::Mailbox,
     transport::smtp::authentication::Credentials,
 };
+use serde_json::json;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
@@ -14,11 +16,120 @@ const MAX_ATTEMPTS: i32 = 5;
 pub async fn run_worker(pool: PgPool) {
     tracing::info!("email outbox worker started");
     loop {
+        if let Err(err) = maybe_enqueue_warranty_digest(&pool).await {
+            tracing::error!(error = %err, "warranty digest check failed");
+        }
         if let Err(err) = process_batch(&pool).await {
             tracing::error!(error = %err, "email outbox worker iteration failed");
         }
         tokio::time::sleep(POLL_INTERVAL).await;
     }
+}
+
+/// Once per day queues a digest of assets with warranty expiring soon to admins
+/// when email delivery is enabled.
+async fn maybe_enqueue_warranty_digest(pool: &PgPool) -> Result<(), sqlx::Error> {
+    let email_enabled: Option<bool> =
+        sqlx::query_scalar("SELECT value::text::boolean FROM settings WHERE key = 'email_enabled'")
+            .fetch_optional(pool)
+            .await?;
+    if email_enabled != Some(true) {
+        return Ok(());
+    }
+
+    let today = Utc::now().format("%Y-%m-%d").to_string();
+    let last_sent: Option<String> = sqlx::query_scalar(
+        "SELECT value #>> '{}' FROM settings WHERE key = 'last_warranty_notify_date'",
+    )
+    .fetch_optional(pool)
+    .await?;
+    if last_sent.as_deref() == Some(today.as_str()) {
+        return Ok(());
+    }
+
+    let notify_days_value: Option<serde_json::Value> =
+        sqlx::query_scalar("SELECT value FROM settings WHERE key = 'warranty_notify_days'")
+            .fetch_optional(pool)
+            .await?;
+    let days = notify_days_value
+        .and_then(|value| value.as_array().cloned())
+        .and_then(|items| {
+            items
+                .iter()
+                .filter_map(serde_json::Value::as_i64)
+                .filter(|days| *days > 0)
+                .min()
+        })
+        .and_then(|days| i32::try_from(days).ok())
+        .unwrap_or(30);
+
+    let expiring = sqlx::query(
+        "SELECT a.short_code, a.name, l.name AS location_name, a.warranty_until
+         FROM assets a
+         JOIN locations l ON l.id = a.location_id
+         WHERE a.status <> 'written_off'
+           AND a.warranty_until IS NOT NULL
+           AND a.warranty_until >= CURRENT_DATE
+           AND a.warranty_until <= CURRENT_DATE + $1
+         ORDER BY a.warranty_until ASC, a.short_code ASC",
+    )
+    .bind(days)
+    .fetch_all(pool)
+    .await?;
+
+    if expiring.is_empty() {
+        save_last_warranty_notify_date(pool, &today).await?;
+        return Ok(());
+    }
+
+    let admins: Vec<String> = sqlx::query_scalar(
+        "SELECT email FROM users WHERE is_active = true AND role = 'admin' AND email IS NOT NULL",
+    )
+    .fetch_all(pool)
+    .await?;
+    if admins.is_empty() {
+        return Ok(());
+    }
+
+    let mut body = format!("Активы Tapiora с истекающей гарантией (порог {days} дн.):\n\n");
+    for row in &expiring {
+        let short_code: String = row.try_get("short_code")?;
+        let name: String = row.try_get("name")?;
+        let location: String = row.try_get("location_name")?;
+        let warranty: chrono::NaiveDate = row.try_get("warranty_until")?;
+        body.push_str(&format!(
+            "- {short_code} · {name} · {location} · гарантия до {}\n",
+            warranty.format("%d.%m.%Y")
+        ));
+    }
+    body.push_str("\nПроверьте активы в Tapiora.\n");
+
+    let subject = format!("Tapiora — истекающие гарантии ({})", expiring.len());
+    for admin_email in admins {
+        sqlx::query(
+            "INSERT INTO email_outbox (id, to_email, subject, body_text)
+             VALUES ($1, $2, $3, $4)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(&admin_email)
+        .bind(&subject)
+        .bind(&body)
+        .execute(pool)
+        .await?;
+    }
+    save_last_warranty_notify_date(pool, &today).await?;
+    Ok(())
+}
+
+async fn save_last_warranty_notify_date(pool: &PgPool, today: &str) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO settings (key, value) VALUES ('last_warranty_notify_date', $1)
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+    )
+    .bind(json!(today))
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 async fn load_email_settings(

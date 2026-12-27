@@ -4,9 +4,11 @@
 	import { auth } from '$lib/auth.svelte.js';
 	import { t } from '$lib/i18n.svelte.js';
 
-	/** @typedef {{ id: string, email: string, full_name: string | null, role: string, is_active: boolean }} UserRow */
+	/** @typedef {{ id: string, email: string, full_name: string | null, role: string, employee_id?: string | null, employee_name?: string | null, is_active: boolean }} UserRow */
+	/** @typedef {{ id: string, name: string }} EmployeeOption */
 
 	let users = $state(/** @type {UserRow[]} */ ([]));
+	let employees = $state(/** @type {EmployeeOption[]} */ ([]));
 	let loadError = $state('');
 	let actionInfo = $state('');
 	let actionError = $state('');
@@ -17,6 +19,7 @@
 	let newPassword = $state('');
 	let newFullName = $state('');
 	let newRole = $state('readonly');
+	let newEmployeeId = $state('');
 	let creating = $state(false);
 
 	$effect(() => {
@@ -38,11 +41,24 @@
 	async function loadUsers() {
 		loadError = '';
 		try {
-			const payload = await api('/api/v1/users');
+			const [payload, employeesPayload] = await Promise.all([
+				api('/api/v1/users'),
+				api('/api/v1/employees?per_page=100&sort=full_name&order=asc')
+			]);
 			users = payload.data;
+			employees = employeesPayload.data
+				.filter((/** @type {any} */ emp) => emp.is_active)
+				.map((/** @type {any} */ emp) => ({ id: emp.id, name: emp.full_name }));
 		} catch (err) {
 			loadError = err instanceof Error ? err.message : t('common_error');
 		}
+	}
+
+	/** @param {string} role */
+	function roleLabel(role) {
+		if (role === 'admin') return t('role_admin');
+		if (role === 'employee') return t('role_employee');
+		return t('role_readonly');
 	}
 
 	/** @param {SubmitEvent} event */
@@ -50,6 +66,10 @@
 		event.preventDefault();
 		actionError = '';
 		actionInfo = '';
+		if (newRole === 'employee' && !newEmployeeId) {
+			actionError = t('common_required');
+			return;
+		}
 		creating = true;
 		try {
 			await api('/api/v1/users', {
@@ -58,13 +78,15 @@
 					email: newEmail.trim(),
 					password: newPassword,
 					full_name: newFullName.trim(),
-					role: newRole
+					role: newRole,
+					employee_id: newRole === 'employee' ? newEmployeeId : null
 				}
 			});
 			newEmail = '';
 			newPassword = '';
 			newFullName = '';
 			newRole = 'readonly';
+			newEmployeeId = '';
 			actionInfo = t('users_created');
 			await loadUsers();
 		} catch (err) {
@@ -141,7 +163,12 @@
 						<tr>
 							<td>{user.email}</td>
 							<td>{user.full_name || '—'}</td>
-							<td>{user.role === 'admin' ? t('role_admin') : t('role_readonly')}</td>
+							<td>
+								{roleLabel(user.role)}
+								{#if user.role === 'employee' && user.employee_name}
+									<div class="muted">{user.employee_name}</div>
+								{/if}
+							</td>
 							<td>{user.is_active ? '✓' : '—'}</td>
 							<td>
 								<div class="actions">
@@ -181,9 +208,21 @@
 				{t('users_role')}
 				<select bind:value={newRole}>
 					<option value="readonly">{t('role_readonly')}</option>
+					<option value="employee">{t('role_employee')}</option>
 					<option value="admin">{t('role_admin')}</option>
 				</select>
 			</label>
+			{#if newRole === 'employee'}
+				<label>
+					{t('users_employee')}
+					<select bind:value={newEmployeeId} required>
+						<option value="">{t('assets_none')}</option>
+						{#each employees as emp (emp.id)}
+							<option value={emp.id}>{emp.name}</option>
+						{/each}
+					</select>
+				</label>
+			{/if}
 			<div class="actions">
 				<button type="submit" disabled={creating}>{t('users_create')}</button>
 			</div>

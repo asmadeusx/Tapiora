@@ -968,6 +968,81 @@ input[type='file']::file-selector-button {
 	align-items: flex-start;
 }
 
+.asset-card-qr img {
+	width: 6.5rem;
+	height: 6.5rem;
+	background: #fff;
+	padding: 0.3rem;
+	border-radius: 0.8rem;
+	border: 1px solid var(--border);
+}
+
+.print-inline {
+	min-height: 2.1rem;
+	padding: 0.25rem 0.65rem;
+	font-size: 0.82rem;
+	margin-left: 0.35rem;
+}
+
+@media print {
+	.bg-orbs,
+	.topbar,
+	.no-print,
+	.modal-backdrop {
+		display: none !important;
+	}
+
+	body {
+		background: #fff !important;
+		color: #000 !important;
+	}
+
+	main {
+		max-width: none !important;
+		padding: 0 !important;
+		margin: 0 !important;
+	}
+
+	.asset-detail-page .card {
+		background: #fff !important;
+		color: #000 !important;
+		border: 1px solid #cbd5e1;
+		box-shadow: none !important;
+		backdrop-filter: none !important;
+		-webkit-backdrop-filter: none !important;
+		break-inside: avoid;
+		margin-bottom: 8mm;
+	}
+
+	.asset-detail-page .card::before {
+		display: none !important;
+	}
+
+	.asset-detail-page .muted,
+	.asset-detail-page code,
+	.asset-detail-page .tree-branch {
+		color: #334155 !important;
+	}
+
+	.asset-detail-page code {
+		background: #f1f5f9 !important;
+		border-color: #cbd5e1 !important;
+	}
+
+	.asset-detail-page .type-badge,
+	.asset-detail-page .selected-card,
+	.asset-detail-page .timeline-item {
+		background: #fff !important;
+		color: #000 !important;
+		border-color: #cbd5e1 !important;
+		box-shadow: none !important;
+	}
+
+	.asset-detail-page .actions {
+		display: none !important;
+	}
+}
+
 .action-bar {
 	margin: 0.75rem 0 1rem;
 }

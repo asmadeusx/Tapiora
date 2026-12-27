@@ -8,7 +8,11 @@ use serde_json::{Value, json};
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
-use super::{ApiError, AppState, assets::fetch_asset, auth::CurrentUser};
+use super::{
+    ApiError, AppState,
+    assets::{ensure_asset_visible, fetch_asset},
+    auth::CurrentUser,
+};
 
 struct AssetState {
     status: String,
@@ -674,9 +678,10 @@ pub async fn move_asset(
 
 pub async fn history(
     State(state): State<AppState>,
-    _user: CurrentUser,
+    user: CurrentUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>, ApiError> {
+    ensure_asset_visible(&state, &user, id).await?;
     let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)")
         .bind(id)
         .fetch_one(&state.pool)

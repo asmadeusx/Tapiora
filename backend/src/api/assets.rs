@@ -85,11 +85,65 @@ pub struct ListAssetsQuery {
     warranty_days: Option<i32>,
 }
 
+pub(super) async fn ensure_asset_visible(
+    state: &AppState,
+    user: &CurrentUser,
+    asset_id: Uuid,
+) -> Result<(), ApiError> {
+    if user.role != "employee" {
+        return Ok(());
+    }
+    let Some(employee_id) = user.employee_id else {
+        return Err(ApiError::forbidden());
+    };
+    let row = sqlx::query(
+        "SELECT a.employee_id, a.department_id, l.attrs->>'employee_id' AS location_employee_id
+         FROM assets a
+         JOIN locations l ON l.id = a.location_id
+         WHERE a.id = $1",
+    )
+    .bind(asset_id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(ApiError::internal)?
+    .ok_or_else(ApiError::not_found)?;
+
+    let asset_employee: Option<Uuid> = row.try_get("employee_id").map_err(ApiError::internal)?;
+    let asset_department: Option<Uuid> =
+        row.try_get("department_id").map_err(ApiError::internal)?;
+    let location_employee: Option<String> = row
+        .try_get("location_employee_id")
+        .map_err(ApiError::internal)?;
+
+    let own = asset_employee == Some(employee_id);
+    let department =
+        user.employee_department_id.is_some() && asset_department == user.employee_department_id;
+    let workplace = asset_employee.is_none()
+        && asset_department.is_none()
+        && location_employee.as_deref() == Some(employee_id.to_string().as_str());
+    if own || department || workplace {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden())
+    }
+}
+
 pub async fn list_assets(
     State(state): State<AppState>,
-    _user: CurrentUser,
+    user: CurrentUser,
     Query(params): Query<ListAssetsQuery>,
 ) -> Result<Json<Value>, ApiError> {
+    let scope_employee = if user.role == "employee" {
+        Some(user.employee_id.ok_or_else(ApiError::forbidden)?)
+    } else {
+        None
+    };
+    let scope_department = if user.role == "employee" {
+        user.employee_department_id
+    } else {
+        None
+    };
+
     let per_page = match params.per_page.unwrap_or(50) {
         25 | 50 | 100 => params.per_page.unwrap_or(50),
         _ => 50,
@@ -145,7 +199,12 @@ pub async fn list_assets(
         AND ($6::uuid IS NULL OR a.department_id = $6)
         AND ($7::int IS NULL OR (a.warranty_until IS NOT NULL
             AND a.warranty_until >= CURRENT_DATE
-            AND a.warranty_until <= CURRENT_DATE + $7))";
+            AND a.warranty_until <= CURRENT_DATE + $7))
+        AND ($8::uuid IS NULL
+            OR a.employee_id = $8
+            OR ($9::uuid IS NOT NULL AND a.department_id = $9)
+            OR (a.employee_id IS NULL AND a.department_id IS NULL
+                AND l.attrs->>'employee_id' = $8::text))";
 
     let count_sql = format!(
         "SELECT count(*)
@@ -163,6 +222,8 @@ pub async fn list_assets(
         .bind(params.employee_id)
         .bind(params.department_id)
         .bind(params.warranty_days)
+        .bind(scope_employee)
+        .bind(scope_department)
         .fetch_one(&state.pool)
         .await
         .map_err(ApiError::internal)?;
@@ -172,7 +233,7 @@ pub async fn list_assets(
         "{ASSET_SELECT}
          {filter_sql}
          ORDER BY {sort_column} {direction} NULLS LAST, a.id {direction}
-         LIMIT $8 OFFSET $9"
+         LIMIT $10 OFFSET $11"
     );
     let rows = sqlx::query(&sql)
         .bind(&pattern)
@@ -182,6 +243,8 @@ pub async fn list_assets(
         .bind(params.employee_id)
         .bind(params.department_id)
         .bind(params.warranty_days)
+        .bind(scope_employee)
+        .bind(scope_department)
         .bind(per_page)
         .bind(offset)
         .fetch_all(&state.pool)
@@ -201,9 +264,10 @@ pub async fn list_assets(
 
 pub async fn get_asset(
     State(state): State<AppState>,
-    _user: CurrentUser,
+    user: CurrentUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>, ApiError> {
+    ensure_asset_visible(&state, &user, id).await?;
     let asset = fetch_asset(&state, id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -212,9 +276,18 @@ pub async fn get_asset(
 
 pub async fn get_asset_by_code(
     State(state): State<AppState>,
-    _user: CurrentUser,
+    user: CurrentUser,
     Path(short_code): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
+    let asset_id: Option<Uuid> = sqlx::query_scalar("SELECT id FROM assets WHERE short_code = $1")
+        .bind(&short_code)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(ApiError::internal)?;
+    let Some(asset_id) = asset_id else {
+        return Err(ApiError::not_found());
+    };
+    ensure_asset_visible(&state, &user, asset_id).await?;
     let sql = format!("{ASSET_SELECT} WHERE a.short_code = $1");
     let row = sqlx::query(&sql)
         .bind(&short_code)
