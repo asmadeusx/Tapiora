@@ -689,8 +689,42 @@ hr {
 	grid-column: 1 / -1;
 }
 
+.tab-bar {
+	margin-top: 0.35rem;
+	margin-bottom: 0.95rem;
+}
+
+.span-2 {
+	grid-column: span 2;
+}
+
+.reports-table {
+	min-width: 78rem;
+}
+
+.reports-table th {
+	white-space: nowrap;
+}
+
+input[type='file'] {
+	padding: 0.4rem;
+	cursor: pointer;
+}
+
+input[type='file']::file-selector-button {
+	margin-right: 0.65rem;
+	padding: 0.42rem 0.8rem;
+	border-radius: 0.6rem;
+	border: 1px solid var(--border-strong);
+	background: var(--glass-strong);
+	color: var(--text);
+	font: inherit;
+	cursor: pointer;
+}
+
 @media (max-width: 640px) {
-	.filter-search {
+	.filter-search,
+	.span-2 {
 		grid-column: 1 / -1;
 	}
 }

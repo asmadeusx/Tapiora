@@ -313,7 +313,7 @@
 			<p class="muted">{t('reports_empty')}</p>
 		{:else}
 			<div class="table-wrap">
-				<table class="assets-table">
+				<table class="assets-table reports-table">
 					<thead>
 						<tr>
 							{#each COLUMNS[/** @type {keyof typeof COLUMNS} */ (activeReport)] as column}
@@ -326,9 +326,13 @@
 							<tr>
 								{#each COLUMNS[/** @type {keyof typeof COLUMNS} */ (activeReport)] as column}
 									<td>
-										{column[0] === 'short_code'
-											? displayValue(row, column[0])
-											: displayValue(row, column[0])}
+										{#if column[0] === 'short_code'}
+											<code>{displayValue(row, column[0])}</code>
+										{:else if column[0] === 'type' || column[0] === 'status'}
+											<span class="type-badge">{displayValue(row, column[0])}</span>
+										{:else}
+											{displayValue(row, column[0])}
+										{/if}
 									</td>
 								{/each}
 							</tr>
@@ -354,7 +358,7 @@
 						<option value="locations">{t('reports_import_locations')}</option>
 					</select>
 				</label>
-				<label>
+				<label class="span-2">
 					{t('reports_choose_file')}
 					<input type="file" accept=".csv,text/csv" onchange={onFileChange} />
 				</label>
