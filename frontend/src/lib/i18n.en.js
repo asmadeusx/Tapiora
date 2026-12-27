@@ -610,5 +610,8 @@ export default {
 		health_recent_errors: 'Recent 5xx errors',
 		health_no_errors: 'No errors recorded',
 		health_method: 'Method',
-		health_path: 'Path'
+		health_path: 'Path',
+		dashboard_hello: 'Hello',
+		profile_zone_title: 'Profile area',
+		profile_menu_profile: 'Profile & security'
 	};

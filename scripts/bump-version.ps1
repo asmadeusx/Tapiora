@@ -76,8 +76,9 @@ if (Test-Path $docsIndex) {
     Write-Warning 'Skip landing version: docs/index.html not found'
 }
 
-# README.md (all vX.Y.Z tags)
+# README.md and README_EN.md (all vX.Y.Z tags)
 Update-WithRegex 'README.md' 'v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?' $tag 'README.md version'
+Update-WithRegex 'README_EN.md' 'v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?' $tag 'README_EN.md version'
 
 # CHANGELOG.md: insert section after [Unreleased] if absent
 $changelog = Join-Path $root 'CHANGELOG.md'

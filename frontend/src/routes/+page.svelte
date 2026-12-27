@@ -22,6 +22,9 @@
 	const isAdmin = $derived(auth.user?.role === 'admin');
 	const isDetailed = $derived((auth.user?.dashboard_mode ?? 'minimal') === 'detailed');
 	const summary = $derived(data?.summary ?? null);
+	const profileName = $derived(
+		auth.user?.full_name?.trim() || auth.user?.email?.split('@')[0] || t('app_name')
+	);
 
 	const locationRows = $derived.by(() => {
 		/** @type {{ node: LocationNode, depth: number }[]} */
@@ -149,12 +152,7 @@
 		<div class="card dashboard-hero">
 			<div class="detail-head">
 				<div>
-					<h1>{t('home_title')}</h1>
-					<p>
-						{t('dashboard_greeting')}:
-						<strong>{auth.user.full_name || auth.user.email}</strong>
-						<span class="muted">({auth.user.email})</span>
-					</p>
+					<h1>{t('dashboard_hello')}, {profileName}</h1>
 				</div>
 				<div class="actions">
 					{#if isAdmin}

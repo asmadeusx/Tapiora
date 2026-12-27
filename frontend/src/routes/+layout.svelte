@@ -1,11 +1,11 @@
 <script>
 	import '../app.css';
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { auth, initTheme, loadMe, logout } from '$lib/auth.svelte.js';
+	import { auth, initTheme, loadMe } from '$lib/auth.svelte.js';
 	import { initLanguage, t } from '$lib/i18n.svelte.js';
 	import ConfirmHost from '$lib/ConfirmHost.svelte';
 	import NotificationsBell from '$lib/NotificationsBell.svelte';
+	import ProfileMenu from '$lib/ProfileMenu.svelte';
 	import SearchPalette from '$lib/SearchPalette.svelte';
 	import Toasts from '$lib/Toasts.svelte';
 
@@ -17,11 +17,6 @@
 		initLanguage();
 		await loadMe();
 	});
-
-	async function handleLogout() {
-		await logout();
-		await goto('/login');
-	}
 </script>
 
 <a class="skip-link" href="#main-content">{t('skip_to_content')}</a>
@@ -51,7 +46,6 @@
 				<a class="nav-link" href="/labels">{t('nav_labels')}</a>
 				<a class="nav-link" href="/reports">{t('nav_reports')}</a>
 			{/if}
-			<a class="nav-link" href="/profile">{t('nav_profile')}</a>
 			{#if auth.user.role === 'admin'}
 				<a class="nav-link" href="/admin/users">{t('nav_users')}</a>
 				<a class="nav-link" href="/admin/settings">{t('nav_settings')}</a>
@@ -62,7 +56,7 @@
 				<SearchPalette />
 				<NotificationsBell />
 			{/if}
-			<button class="button-ghost" type="button" onclick={handleLogout}>{t('nav_logout')}</button>
+			<ProfileMenu />
 		{:else}
 			<a class="nav-link" href="/login">{t('nav_login')}</a>
 		{/if}

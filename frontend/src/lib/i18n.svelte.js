@@ -610,7 +610,10 @@ const ru = {
 		health_recent_errors: 'Последние ошибки 5xx',
 		health_no_errors: 'Ошибок не зарегистрировано',
 		health_method: 'Метод',
-		health_path: 'Путь'
+		health_path: 'Путь',
+		dashboard_hello: 'Привет',
+		profile_zone_title: 'Зона профиля',
+		profile_menu_profile: 'Профиль и безопасность'
 	};
 
 /** @type {Record<string, Record<string, string>>} */

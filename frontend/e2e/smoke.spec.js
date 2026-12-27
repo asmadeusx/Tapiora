@@ -53,6 +53,13 @@ test('login, assets, actions, reports and labels work end to end', async ({ page
 	await page.goto('/');
 	await expect(page.locator('main')).toBeVisible();
 	await expect(page.locator('.search-trigger')).toBeVisible();
+	await expect(page.locator('main h1')).toContainText('Привет, Tapiora Admin');
+	await expect(page.locator('.profile-zone-button')).toBeVisible();
+	await page.locator('.profile-zone-button').click();
+	await expect(page.locator('.profile-menu-panel')).toBeVisible();
+	await expect(page.locator('.profile-menu-panel')).toContainText(ADMIN_EMAIL);
+	await page.keyboard.press('Escape');
+	await expect(page.locator('.profile-menu-panel')).toHaveCount(0);
 
 	// Global search palette (Ctrl+K)
 	await page.keyboard.press('Control+k');
