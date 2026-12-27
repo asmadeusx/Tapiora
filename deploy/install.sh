@@ -7,7 +7,7 @@ INSTALL_DIR="${TAPIORA_INSTALL_DIR:-/opt/tapiora}"
 STATE_FILE="$INSTALL_DIR/.install-state.json"
 ENV_FILE="$INSTALL_DIR/.env"
 
-TAG="${TAPIORA_VERSION:-v0.12.3}"
+TAG="${TAPIORA_VERSION:-v0.12.4}"
 BASE_URL=""
 TLS_MODE="internal"
 ASSUME_YES=0
@@ -23,7 +23,7 @@ Usage: install.sh [options]
 Options:
   --yes, -y                 Non-interactive mode (use defaults)
   --base-url=<url>          Public base URL (e.g. https://tapiora.office)
-  --version=<tag>           Tapiora release tag (default: v0.12.3)
+  --version=<tag>           Tapiora release tag (default: v0.12.4)
   --tls=internal|off        TLS mode: internal CA (default) or off
   --help, -h                Show this help
 EOF
@@ -327,8 +327,18 @@ step4_configs() {
 
 step5_pull() {
     log "step 5 (pull images): starting"
-    compose pull
-    step_finish 5 "pull images"
+    local attempt
+    for attempt in 1 2 3; do
+        if compose pull; then
+            step_finish 5 "pull images"
+            return 0
+        fi
+        if [[ "$attempt" -eq 3 ]]; then
+            die "Failed to pull images after 3 attempts"
+        fi
+        warn "Image pull failed (attempt ${attempt}/3), retrying in 5s..."
+        sleep 5
+    done
 }
 
 wait_for() {

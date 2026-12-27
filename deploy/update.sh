@@ -73,33 +73,51 @@ compose() {
 
 log "Updating Tapiora to ${TAG} in ${INSTALL_DIR}"
 
-# Update VERSION in .env (atomic)
-as_root sed -i "s/^VERSION=.*/VERSION=${TAG}/" "$ENV_FILE"
+# Pull the new backend image before touching configs/static so a failed pull
+# leaves the running installation intact. Retry transient registry/network errors.
+for attempt in 1 2 3; do
+    log "Pulling backend image (attempt ${attempt})"
+    if as_root docker pull "ghcr.io/asmadeusx/tapiora-backend:${TAG}"; then
+        break
+    fi
+    if [[ "$attempt" -eq 3 ]]; then
+        die "Failed to pull backend image for ${TAG}"
+    fi
+    warn "Pull failed, retrying in 5s..."
+    sleep 5
+done
 
 raw_base="https://raw.githubusercontent.com/${REPO}/${TAG}/deploy"
 for file in docker-compose.yml Caddyfile backup.sh; do
     log "Downloading ${file} (${TAG})"
     as_root curl -fsSL "${raw_base}/${file}" -o "${INSTALL_DIR}/${file}.tmp"
     [[ -s "${INSTALL_DIR}/${file}.tmp" ]] || die "Downloaded ${file} is empty"
-    as_root mv "${INSTALL_DIR}/${file}.tmp" "${INSTALL_DIR}/${file}"
 done
-as_root chmod 755 "$INSTALL_DIR/backup.sh"
 
 log "Downloading frontend static bundle (${TAG})"
 as_root curl -fsSL "https://github.com/${REPO}/releases/download/${TAG}/tapiora-frontend.tar.gz" \
     -o "${INSTALL_DIR}/frontend.tar.gz"
+as_root rm -rf "${INSTALL_DIR}/static.new"
 as_root mkdir -p "${INSTALL_DIR}/static.new"
 as_root tar -xzf "${INSTALL_DIR}/frontend.tar.gz" -C "${INSTALL_DIR}/static.new"
-as_root rm -rf "${INSTALL_DIR}/static"
-as_root mv "${INSTALL_DIR}/static.new" "${INSTALL_DIR}/static"
-as_root chmod -R a+rX "${INSTALL_DIR}/static"
 as_root rm -f "${INSTALL_DIR}/frontend.tar.gz"
 
-log "Pulling backend image"
-compose pull backend
+# All downloads succeeded; commit the new release.
+as_root sed -i "s/^VERSION=.*/VERSION=${TAG}/" "$ENV_FILE"
+for file in docker-compose.yml Caddyfile backup.sh; do
+    as_root mv "${INSTALL_DIR}/${file}.tmp" "${INSTALL_DIR}/${file}"
+done
+as_root chmod 755 "$INSTALL_DIR/backup.sh"
+
+# Replace static content in place to preserve the directory inode used by Caddy's bind mount.
+as_root sh -c "find '${INSTALL_DIR}/static' -mindepth 1 -delete"
+as_root cp -a "${INSTALL_DIR}/static.new/." "${INSTALL_DIR}/static/"
+as_root rm -rf "${INSTALL_DIR}/static.new"
+as_root chmod -R a+rX "${INSTALL_DIR}/static"
+
 log "Recreating containers"
 compose up -d
-# Static files are replaced via rename, so Caddy's /srv bind mount must be recreated.
+# Reload config changes (Caddyfile/static) as well.
 compose up -d --force-recreate caddy
 
 log "Waiting for backend health"

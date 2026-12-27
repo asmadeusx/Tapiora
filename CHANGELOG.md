@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+## [v0.12.4] - 2026-12-27
+
+### Fixed
+
+- `update.sh`: образ backend тянется до изменения файлов/статики (с 3 ретраями), статика обновляется на месте (inode bind-mount сохраняется), затем пересоздаётся Caddy; при сбое pull установка остаётся рабочей.
+- `install.sh`: `docker compose pull` выполняется с 3 попытками (транзиентные сетевые/IPv6 ошибки реестра).
+
 ## [v0.12.3] - 2026-12-27
 
 ### Fixed
@@ -166,6 +173,7 @@
 - GitHub Actions: CI, release (multi-arch backend image + frontend bundle), GitHub Pages.
 - `scripts/bump-version.ps1`, лендинг-заглушка, README, SECURITY, CHANGELOG.
 
+[v0.12.4]: https://github.com/asmadeusx/tapiora/compare/v0.12.3...v0.12.4
 [v0.12.3]: https://github.com/asmadeusx/tapiora/compare/v0.12.2...v0.12.3
 [v0.12.2]: https://github.com/asmadeusx/tapiora/compare/v0.12.1...v0.12.2
 [v0.12.1]: https://github.com/asmadeusx/tapiora/compare/v0.12.0...v0.12.1
