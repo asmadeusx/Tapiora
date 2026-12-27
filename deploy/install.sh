@@ -7,7 +7,7 @@ INSTALL_DIR="${TAPIORA_INSTALL_DIR:-/opt/tapiora}"
 STATE_FILE="$INSTALL_DIR/.install-state.json"
 ENV_FILE="$INSTALL_DIR/.env"
 
-TAG="${TAPIORA_VERSION:-v0.12.2}"
+TAG="${TAPIORA_VERSION:-v0.12.3}"
 BASE_URL=""
 TLS_MODE="internal"
 ASSUME_YES=0
@@ -23,7 +23,7 @@ Usage: install.sh [options]
 Options:
   --yes, -y                 Non-interactive mode (use defaults)
   --base-url=<url>          Public base URL (e.g. https://tapiora.office)
-  --version=<tag>           Tapiora release tag (default: v0.12.2)
+  --version=<tag>           Tapiora release tag (default: v0.12.3)
   --tls=internal|off        TLS mode: internal CA (default) or off
   --help, -h                Show this help
 EOF

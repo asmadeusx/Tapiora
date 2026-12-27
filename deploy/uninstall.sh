@@ -79,6 +79,9 @@ if [[ "$PURGE" -eq 1 ]]; then
     log "Removing ${INSTALL_DIR} (including data, backups, .env)"
     as_root rm -rf "$INSTALL_DIR"
 else
+    # Clear installer resume state so a future install.sh run performs setup again
+    # while preserving .env, data and backups.
+    as_root rm -f "$INSTALL_DIR/.install-state.json"
     log "Data and backups preserved in ${INSTALL_DIR}"
     log "Remove manually when no longer needed: sudo rm -rf ${INSTALL_DIR}"
 fi

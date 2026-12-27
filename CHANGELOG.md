@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+## [v0.12.3] - 2026-12-27
+
+### Fixed
+
+- `uninstall.sh`: при удалении без `--purge` очищается `.install-state.json`, чтобы повторная установка `install.sh` выполнила шаги заново (сохраняя `.env`, данные и бэкапы).
+
 ## [v0.12.2] - 2026-12-27
 
 ### Fixed
@@ -160,6 +166,7 @@
 - GitHub Actions: CI, release (multi-arch backend image + frontend bundle), GitHub Pages.
 - `scripts/bump-version.ps1`, лендинг-заглушка, README, SECURITY, CHANGELOG.
 
+[v0.12.3]: https://github.com/asmadeusx/tapiora/compare/v0.12.2...v0.12.3
 [v0.12.2]: https://github.com/asmadeusx/tapiora/compare/v0.12.1...v0.12.2
 [v0.12.1]: https://github.com/asmadeusx/tapiora/compare/v0.12.0...v0.12.1
 [v0.12.0]: https://github.com/asmadeusx/tapiora/compare/v0.11.0...v0.12.0
