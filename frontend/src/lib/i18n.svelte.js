@@ -299,7 +299,25 @@ const dictionaries = {
 		reports_dry_run_result: 'Результат проверки (dry-run)',
 		reports_import_result: 'Результат импорта',
 		reports_file_required: 'Выберите CSV-файл',
-		reports_selected: 'Выбрано'
+		reports_selected: 'Выбрано',
+		nav_labels: 'Наклейки',
+		labels_title: 'QR-наклейки',
+		labels_format: 'Формат печати',
+		labels_thermal_58x40: 'Термо 58×40 мм',
+		labels_thermal_70x40: 'Термо 70×40 мм',
+		labels_a4_3x8: 'A4 — 3×8 (24 наклейки)',
+		labels_a4_4x6: 'A4 — 4×6 (24 наклейки)',
+		labels_search_placeholder: 'Поиск активов для печати…',
+		labels_select_all: 'Выбрать все',
+		labels_clear_selection: 'Снять выбор',
+		labels_print: 'Печать',
+		labels_preview: 'Предпросмотр наклеек',
+		labels_selected: 'Выбрано',
+		labels_empty: 'Выберите активы для предпросмотра наклеек',
+		labels_hint: 'QR-код ведёт на страницу актива по short_code. Отсканируйте камерой телефона.',
+		labels_none_found: 'Активы не найдены',
+		labels_total: 'Всего',
+		labels_open: 'Открыть'
 	},
 	en: {
 		app_name: 'Tapiora',
@@ -601,7 +619,25 @@ const dictionaries = {
 		reports_dry_run_result: 'Dry-run result',
 		reports_import_result: 'Import result',
 		reports_file_required: 'Choose a CSV file',
-		reports_selected: 'Selected'
+		reports_selected: 'Selected',
+		nav_labels: 'Labels',
+		labels_title: 'QR labels',
+		labels_format: 'Print format',
+		labels_thermal_58x40: 'Thermal 58×40 mm',
+		labels_thermal_70x40: 'Thermal 70×40 mm',
+		labels_a4_3x8: 'A4 — 3×8 (24 labels)',
+		labels_a4_4x6: 'A4 — 4×6 (24 labels)',
+		labels_search_placeholder: 'Search assets to print…',
+		labels_select_all: 'Select all',
+		labels_clear_selection: 'Clear selection',
+		labels_print: 'Print',
+		labels_preview: 'Label preview',
+		labels_selected: 'Selected',
+		labels_empty: 'Select assets to preview labels',
+		labels_hint: 'QR code opens the asset page by short_code. Scan it with a phone camera.',
+		labels_none_found: 'No assets found',
+		labels_total: 'Total',
+		labels_open: 'Open'
 	}
 };
 

@@ -224,7 +224,12 @@
 
 <main>
 	<div class="card">
-		<p><a href="/assets">{t('assets_back')}</a></p>
+		<p>
+			<a href="/assets">{t('assets_back')}</a>
+			{#if asset}
+				· <a href={`/labels?asset=${asset.id}`}>{t('nav_labels')}</a>
+			{/if}
+		</p>
 		{#if loading}
 			<p class="muted">{t('common_loading')}</p>
 		{:else if error || !asset}

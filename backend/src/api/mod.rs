@@ -14,6 +14,7 @@ mod error;
 mod health;
 mod import;
 mod locations;
+mod qr;
 mod reports;
 mod setup;
 mod users;
@@ -89,6 +90,7 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/assets/{id}",
             get(assets::get_asset).patch(assets::update_asset),
         )
+        .route("/api/v1/assets/{id}/qr.png", get(qr::asset_qr))
         .route("/api/v1/assets/{id}/history", get(asset_actions::history))
         .route(
             "/api/v1/assets/{id}/actions/assign",

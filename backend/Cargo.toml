@@ -1,6 +1,6 @@
 [package]
 name = "tapiora-backend"
-version = "0.7.1"
+version = "0.8.0"
 edition = "2024"
 license = "MIT"
 description = "Tapiora — IT asset management backend"
@@ -12,12 +12,14 @@ axum = "0.8"
 chrono = { version = "0.4", features = ["serde"] }
 csv = "1"
 hex = "0.4"
+image = { version = "0.25", default-features = false, features = ["png"] }
 lettre = { version = "0.11", default-features = false, features = [
     "builder",
     "smtp-transport",
     "tokio1",
     "tokio1-rustls-tls",
 ] }
+qrcode = { version = "0.15", default-features = false, features = ["image"] }
 rand = "0.8"
 rust_xlsxwriter = "0.79"
 serde = { version = "1", features = ["derive"] }

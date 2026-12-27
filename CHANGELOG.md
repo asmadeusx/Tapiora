@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+## [v0.8.0] - 2026-12-27
+
+### Added
+
+- QR-код актива: `GET /api/v1/assets/{id}/qr.png` (`qrcode`, PNG, `Cache-Control: public, max-age=86400`), ссылка `<PUBLIC_BASE_URL>/a/{short_code}`.
+- Страница «Наклейки»: выбор активов, форматы термо 58×40 / 70×40 и A4-сетки 3×8 / 4×6, предпросмотр, печать.
+- Печать наклеек с инвентарным номером и названием; ссылка на печать из карточки актива.
+
 ## [v0.7.1] - 2026-12-27
 
 ### Added
@@ -97,6 +105,7 @@
 - GitHub Actions: CI, release (multi-arch backend image + frontend bundle), GitHub Pages.
 - `scripts/bump-version.ps1`, лендинг-заглушка, README, SECURITY, CHANGELOG.
 
+[v0.8.0]: https://github.com/asmadeusx/tapiora/compare/v0.7.1...v0.8.0
 [v0.7.1]: https://github.com/asmadeusx/tapiora/compare/v0.7.0...v0.7.1
 [v0.7.0]: https://github.com/asmadeusx/tapiora/compare/v0.6.0...v0.7.0
 [v0.6.0]: https://github.com/asmadeusx/tapiora/compare/v0.5.0...v0.6.0
