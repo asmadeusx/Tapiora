@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Tapiora installer — Slice 0: preflight, Docker, dirs, secrets, configs (steps 0-4) + resume.
-# Steps 5-11 (containers startup, systemd unit) are added in Slice 10.
+# Tapiora installer — full install (steps 0-11) with resume state.
 set -Eeuo pipefail
 
 REPO="asmadeusx/tapiora"
@@ -8,7 +7,7 @@ INSTALL_DIR="${TAPIORA_INSTALL_DIR:-/opt/tapiora}"
 STATE_FILE="$INSTALL_DIR/.install-state.json"
 ENV_FILE="$INSTALL_DIR/.env"
 
-TAG="v0.1.0"
+TAG="${TAPIORA_VERSION:-v0.12.0}"
 BASE_URL=""
 TLS_MODE="internal"
 ASSUME_YES=0
@@ -24,7 +23,7 @@ Usage: install.sh [options]
 Options:
   --yes, -y                 Non-interactive mode (use defaults)
   --base-url=<url>          Public base URL (e.g. https://tapiora.office)
-  --version=<tag>           Tapiora release tag (default: v0.1.0)
+  --version=<tag>           Tapiora release tag (default: v0.12.0)
   --tls=internal|off        TLS mode: internal CA (default) or off
   --help, -h                Show this help
 EOF
@@ -46,6 +45,11 @@ parse_args() {
         shift
     done
 
+    case "$TAG" in
+        v*) ;;
+        *) TAG="v$TAG" ;;
+    esac
+
     case "$TLS_MODE" in
         internal|off) ;;
         *) die "--tls must be 'internal' or 'off'" ;;
@@ -62,6 +66,33 @@ init_sudo() {
 
 as_root() {
     if [[ -n "$SUDO" ]]; then sudo "$@"; else "$@"; fi
+}
+
+compose() {
+    as_root docker compose \
+        --project-directory "$INSTALL_DIR" \
+        -f "$INSTALL_DIR/docker-compose.yml" \
+        --env-file "$ENV_FILE" "$@"
+}
+
+env_value() {
+    local key="$1"
+    as_root sed -n "s/^${key}=//p" "$ENV_FILE" 2>/dev/null | head -1 | tr -d '"'
+}
+
+site_host() {
+    local addr host
+    addr="$(env_value SITE_ADDR)"
+    if [[ -z "$addr" ]]; then
+        addr="${BASE_URL#*://}"
+        addr="${addr%%/*}"
+    else
+        addr="${addr%%,*}"
+        addr="${addr#*://}"
+        addr="${addr%%/*}"
+    fi
+    host="${addr%%:*}"
+    printf '%s' "$host"
 }
 
 interactive_defaults() {
@@ -112,9 +143,10 @@ run_step() {
     local step="$1" name="$2"
     if step_done "$step"; then
         log "step ${step} (${name}): already completed — skipping"
-        return 0
+        return 1
     fi
     log "step ${step} (${name}): starting"
+    return 0
 }
 
 step_finish() {
@@ -123,10 +155,10 @@ step_finish() {
     log "step ${step} (${name}): done"
 }
 
-# --- Steps ---
+# --- Steps 0-4 ---
 
 step0_preflight() {
-    run_step 0 "preflight"
+    run_step 0 "preflight" || return 0
 
     [[ -r /etc/os-release ]] || die "Cannot detect OS (/etc/os-release missing)"
     # shellcheck disable=SC1091
@@ -173,7 +205,7 @@ step0_preflight() {
 }
 
 step1_docker() {
-    run_step 1 "install Docker"
+    run_step 1 "install Docker" || return 0
 
     if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
         log "Docker with Compose plugin already installed"
@@ -190,7 +222,7 @@ step1_docker() {
 }
 
 step2_dirs() {
-    run_step 2 "create directories"
+    run_step 2 "create directories" || return 0
 
     as_root mkdir -p \
         "$INSTALL_DIR" \
@@ -214,7 +246,7 @@ generate_secret() {
 }
 
 step3_secrets() {
-    run_step 3 "generate secrets and .env"
+    run_step 3 "generate secrets and .env" || return 0
 
     if [[ -f "$ENV_FILE" ]]; then
         log ".env already exists — keeping existing secrets"
@@ -254,7 +286,7 @@ step3_secrets() {
 }
 
 step4_configs() {
-    run_step 4 "download configs"
+    run_step 4 "download configs" || return 0
 
     local raw_base="https://raw.githubusercontent.com/${REPO}/${TAG}/deploy"
     local file url
@@ -290,23 +322,122 @@ step4_configs() {
     step_finish 4 "download configs"
 }
 
+# --- Steps 5-11 ---
+
+step5_pull() {
+    log "step 5 (pull images): starting"
+    compose pull
+    step_finish 5 "pull images"
+}
+
+wait_for() {
+    local description="$1" attempts="$2"
+    shift 2
+    local i
+    for ((i = 1; i <= attempts; i++)); do
+        if "$@" >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 2
+    done
+    die "Timed out waiting for ${description}"
+}
+
+step6_postgres() {
+    run_step 6 "start postgres" || return 0
+    compose up -d postgres
+    wait_for "PostgreSQL readiness" 30 compose exec -T postgres pg_isready -U tapiora -d tapiora
+    step_finish 6 "start postgres"
+}
+
+step7_backend() {
+    run_step 7 "start backend" || return 0
+    compose up -d backend
+    wait_for "backend /healthz" 30 compose exec -T backend curl -fsS http://localhost:8080/healthz
+    step_finish 7 "start backend"
+}
+
+step8_caddy() {
+    run_step 8 "start caddy" || return 0
+    compose up -d caddy
+    local host
+    host="$(site_host)"
+    [[ -n "$host" ]] || die "Cannot determine SITE_ADDR host"
+    if [[ "$TLS_MODE" == "off" ]]; then
+        wait_for "Caddy HTTP healthcheck" 30 bash -c "curl -fsS --max-time 5 -H 'Host: ${host}' http://127.0.0.1/healthz"
+    else
+        wait_for "Caddy HTTPS healthcheck" 30 bash -c "curl -ksS --max-time 5 -H 'Host: ${host}' https://127.0.0.1/healthz"
+    fi
+    step_finish 8 "start caddy"
+}
+
+step9_backup() {
+    run_step 9 "start backup" || return 0
+    compose up -d backup
+    step_finish 9 "start backup"
+}
+
+step10_systemd() {
+    run_step 10 "install systemd unit" || return 0
+
+    as_root tee /etc/systemd/system/tapiora.service >/dev/null <<EOF
+[Unit]
+Description=Tapiora asset management
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=${INSTALL_DIR}
+ExecStart=/usr/bin/docker compose --project-directory ${INSTALL_DIR} -f ${INSTALL_DIR}/docker-compose.yml --env-file ${ENV_FILE} up -d
+ExecStop=/usr/bin/docker compose --project-directory ${INSTALL_DIR} -f ${INSTALL_DIR}/docker-compose.yml --env-file ${ENV_FILE} down
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    as_root systemctl daemon-reload
+    as_root systemctl enable tapiora.service
+    as_root systemctl is-enabled --quiet tapiora.service || die "tapiora.service is not enabled"
+    step_finish 10 "install systemd unit"
+}
+
+step11_summary() {
+    if ! step_done 11; then
+        log "step 11 (summary): starting"
+        log "Tapiora installed successfully at ${BASE_URL}"
+        log "Open ${BASE_URL} in a browser — the first-time setup wizard will start."
+        log "Install directory: ${INSTALL_DIR}; release: ${TAG}"
+        log "Systemd unit: tapiora.service (enabled)"
+        step_finish 11 "summary"
+    else
+        log "step 11 (summary): already completed — skipping"
+        log "Tapiora is available at ${BASE_URL}"
+    fi
+}
+
 main() {
     parse_args "$@"
     init_sudo
     interactive_defaults
 
-    state_completed_list >/dev/null 2>&1 || true
+    log "Tapiora installer: steps 0-11. Install dir: ${INSTALL_DIR}, tag: ${TAG}"
 
-    log "Tapiora installer (Slice 0: steps 0-4). Install dir: ${INSTALL_DIR}, tag: ${TAG}"
     step0_preflight
     step1_docker
     step2_dirs
     step3_secrets
     step4_configs
-
-    log "Steps 0-4 completed. Resume state: ${STATE_FILE}"
-    log "Container startup (steps 5-11) will be added in Slice 10."
-    log "Base URL: ${BASE_URL}"
+    step5_pull
+    step6_postgres
+    step7_backend
+    step8_caddy
+    step9_backup
+    step10_systemd
+    step11_summary
 }
 
 main "$@"

@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+## [v0.12.0] - 2026-12-27
+
+### Added
+
+- Полный `install.sh` (шаги 0–11, resume): preflight, Docker, каталоги, `.env`, конфиги, pull, запуск postgres/backend/caddy/backup, ожидание healthcheck, systemd unit `tapiora.service`, итоговая сводка.
+- `update.sh`: обновление до тега (`.env`, конфиги, статика, backend pull, пересоздание контейнеров, проверка `/healthz`).
+- `uninstall.sh`: остановка сервисов, удаление systemd unit; `--purge` удаляет `/opt/tapiora` с данными и бэкапами.
+- Документация по обновлению, удалению и systemd в `docs/deployment.md`.
+
 ## [v0.11.0] - 2026-12-27
 
 ### Added
@@ -137,6 +146,7 @@
 - GitHub Actions: CI, release (multi-arch backend image + frontend bundle), GitHub Pages.
 - `scripts/bump-version.ps1`, лендинг-заглушка, README, SECURITY, CHANGELOG.
 
+[v0.12.0]: https://github.com/asmadeusx/tapiora/compare/v0.11.0...v0.12.0
 [v0.11.0]: https://github.com/asmadeusx/tapiora/compare/v0.10.0...v0.11.0
 [v0.10.0]: https://github.com/asmadeusx/tapiora/compare/v0.9.0...v0.10.0
 [v0.9.0]: https://github.com/asmadeusx/tapiora/compare/v0.8.0...v0.9.0

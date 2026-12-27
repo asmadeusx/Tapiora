@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Tapiora updater: pull a release tag and refresh configs, static frontend and backend.
+set -Eeuo pipefail
+
+REPO="asmadeusx/tapiora"
+INSTALL_DIR="${TAPIORA_INSTALL_DIR:-/opt/tapiora}"
+ENV_FILE="$INSTALL_DIR/.env"
+TAG="${TAPIORA_VERSION:-}"
+ASSUME_YES=0
+
+log()  { printf '[tapiora-update] %s\n' "$*"; }
+warn() { printf '[tapiora-update] WARN: %s\n' "$*" >&2; }
+die()  { printf '[tapiora-update] ERROR: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+    cat <<'EOF'
+Usage: update.sh [options]
+
+Updates an existing Tapiora installation to a release tag (or the tag in .env).
+
+Options:
+  --version=<tag>   Target release tag (e.g. v0.12.0)
+  --yes, -y         Non-interactive mode
+  --help, -h        Show this help
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --version=*) TAG="${1#*=}" ;;
+        --version) shift; [[ $# -gt 0 ]] || die "--version requires a value"; TAG="$1" ;;
+        --yes|-y) ASSUME_YES=1 ;;
+        --help|-h) usage; exit 0 ;;
+        *) die "Unknown argument: $1 (use --help)" ;;
+    esac
+    shift
+done
+
+SUDO=""
+if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
+    command -v sudo >/dev/null 2>&1 || die "Run as root or install sudo"
+    SUDO="sudo"
+fi
+as_root() { if [[ -n "$SUDO" ]]; then sudo "$@"; else "$@"; fi; }
+
+[[ -d "$INSTALL_DIR" ]] || die "Install directory not found: $INSTALL_DIR"
+[[ -f "$ENV_FILE" ]] || die ".env not found: $ENV_FILE"
+[[ -f "$INSTALL_DIR/docker-compose.yml" ]] || die "docker-compose.yml not found in $INSTALL_DIR"
+
+if [[ -z "$TAG" ]]; then
+    TAG="$(as_root sed -n 's/^VERSION=//p' "$ENV_FILE" | head -1 | tr -d '"')"
+fi
+[[ -n "$TAG" ]] || die "Cannot determine target version; pass --version=<tag>"
+case "$TAG" in
+    v*) ;;
+    *) TAG="v$TAG" ;;
+esac
+
+if [[ "$ASSUME_YES" -ne 1 ]]; then
+    read -r -p "Update Tapiora in ${INSTALL_DIR} to ${TAG}? [y/N] " answer || true
+    case "${answer:-}" in
+        y|Y|yes|YES) ;;
+        *) die "Cancelled" ;;
+    esac
+fi
+
+compose() {
+    as_root docker compose \
+        --project-directory "$INSTALL_DIR" \
+        -f "$INSTALL_DIR/docker-compose.yml" \
+        --env-file "$ENV_FILE" "$@"
+}
+
+log "Updating Tapiora to ${TAG} in ${INSTALL_DIR}"
+
+# Update VERSION in .env (atomic)
+as_root sed -i "s/^VERSION=.*/VERSION=${TAG}/" "$ENV_FILE"
+
+raw_base="https://raw.githubusercontent.com/${REPO}/${TAG}/deploy"
+for file in docker-compose.yml Caddyfile backup.sh; do
+    log "Downloading ${file} (${TAG})"
+    as_root curl -fsSL "${raw_base}/${file}" -o "${INSTALL_DIR}/${file}.tmp"
+    [[ -s "${INSTALL_DIR}/${file}.tmp" ]] || die "Downloaded ${file} is empty"
+    as_root mv "${INSTALL_DIR}/${file}.tmp" "${INSTALL_DIR}/${file}"
+done
+as_root chmod 755 "$INSTALL_DIR/backup.sh"
+
+log "Downloading frontend static bundle (${TAG})"
+as_root curl -fsSL "https://github.com/${REPO}/releases/download/${TAG}/tapiora-frontend.tar.gz" \
+    -o "${INSTALL_DIR}/frontend.tar.gz"
+as_root mkdir -p "${INSTALL_DIR}/static.new"
+as_root tar -xzf "${INSTALL_DIR}/frontend.tar.gz" -C "${INSTALL_DIR}/static.new"
+as_root rm -rf "${INSTALL_DIR}/static"
+as_root mv "${INSTALL_DIR}/static.new" "${INSTALL_DIR}/static"
+as_root chmod -R a+rX "${INSTALL_DIR}/static"
+as_root rm -f "${INSTALL_DIR}/frontend.tar.gz"
+
+log "Pulling backend image"
+compose pull backend
+log "Recreating containers"
+compose up -d
+
+log "Waiting for backend health"
+for ((i = 1; i <= 30; i++)); do
+    if compose exec -T backend curl -fsS http://localhost:8080/healthz >/dev/null 2>&1; then
+        log "Update complete: ${TAG}"
+        log "Site: $(as_root sed -n 's/^PUBLIC_BASE_URL=//p' "$ENV_FILE" | head -1)"
+        exit 0
+    fi
+    sleep 2
+done
+die "Backend did not become healthy after update"

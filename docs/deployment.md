@@ -33,15 +33,56 @@ curl -fsSL https://raw.githubusercontent.com/asmadeusx/tapiora/main/deploy/insta
 | 2 | Каталоги `/opt/tapiora/{data/postgres,data/backups,static,ssh}` | Реализовано |
 | 3 | Генерация `POSTGRES_PASSWORD`, `.env` (`chmod 600`) | Реализовано |
 | 4 | Загрузка `docker-compose.yml`, `Caddyfile`, `backup.sh`, статики по тегу | Реализовано |
-| 5 | `docker compose pull` | Срез 10 |
-| 6 | Запуск postgres и ожидание `pg_isready` | Срез 10 |
-| 7 | Запуск backend и ожидание `/healthz` | Срез 10 |
-| 8 | Запуск caddy и проверка через прокси | Срез 10 |
-| 9 | Запуск backup | Срез 10 |
-| 10 | Systemd unit `tapiora.service` | Срез 10 |
-| 11 | Итоговая сводка с URL | Срез 10 |
+| 5 | `docker compose pull` | Реализовано |
+| 6 | Запуск postgres и ожидание `pg_isready` | Реализовано |
+| 7 | Запуск backend и ожидание `/healthz` | Реализовано |
+| 8 | Запуск caddy и проверка через прокси | Реализовано |
+| 9 | Запуск backup | Реализовано |
+| 10 | Systemd unit `tapiora.service` | Реализовано |
+| 11 | Итоговая сводка с URL | Реализовано |
 
 Идемпотентность и resume обеспечиваются файлом `/opt/tapiora/.install-state.json` (атомарная запись `tmp+mv`).
+
+## Обновление
+
+Обновление до нового релиза (сохраняет `.env` и данные):
+
+```bash
+sudo /opt/tapiora/update.sh --version=v0.12.0
+```
+
+Или загрузите и запустите скрипт из репозитория:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/asmadeusx/tapiora/main/deploy/update.sh \
+  | sudo bash -s -- --version=v0.12.0 --yes
+```
+
+`update.sh` обновляет `VERSION` в `.env`, скачивает `docker-compose.yml`, `Caddyfile`, `backup.sh`, статику фронтенда, тянет новый образ backend, пересоздаёт контейнеры и ждёт `/healthz`. Миграции БД применяются при старте backend.
+
+## Удаление
+
+```bash
+sudo /opt/tapiora/uninstall.sh --yes
+```
+
+По умолчанию сервисы останавливаются, systemd unit удаляется, а `/opt/tapiora` (БД и бэкапы) сохраняется. Для полного удаления с данными:
+
+```bash
+sudo /opt/tapiora/uninstall.sh --yes --purge
+```
+
+> `--purge` удаляет `/opt/tapiora` вместе с PostgreSQL, бэкапами и `.env` без возможности восстановления.
+
+## Systemd
+
+При установке создаётся и включается юнит `tapiora.service` (`/etc/systemd/system/tapiora.service`), который поднимает compose-проект:
+
+```bash
+systemctl status tapiora.service
+sudo systemctl start tapiora.service
+sudo systemctl stop tapiora.service
+```
 
 ## Каталог установки
 
